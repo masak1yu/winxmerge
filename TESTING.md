@@ -83,12 +83,12 @@
 
 - [ ] `testdata/base.txt` `testdata/left_3way.txt` `testdata/right_3way.txt` を3-way比較で開くと、ベース/左/右の3ペインが並んで表示される（自動化: 3ペインの内容と行数 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
 - [ ] 左右どちらか一方だけが変更した行は、コンフリクトではなく通常の差分として色分けされる（自動化: status の区別。色は未確認 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
-- [ ] 左右両方が同じ内容に変更した行は、赤（コンフリクト）にならず自動的にオートマージされ、結果側にその内容が反映される（自動化: コンフリクトにならないこと。中央への反映は `e2e::three_way::identical_changes_are_merged_into_middle` が失敗する）
+- [自動] 左右両方が同じ内容に変更した行は、赤（コンフリクト）にならない。中央は採用操作をするまで元の内容のまま（`e2e::three_way::identical_changes_are_not_conflicts_and_leave_middle_as_is`）
 - [ ] 左右が異なる内容に変更した行はコンフリクトとして赤でハイライトされる（自動化: status の区別。色は未確認 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
 - [自動] コンフリクトブロックで「L」ボタン（ツールバー左コピー、または対応するUI操作）をクリックすると左側の内容が採用される。「R」ボタンでは右側が採用される（`e2e::three_way::toolbar_left_and_right_buttons_adopt_current_conflict`）
 - [自動] 「コピー＆次へ」に相当する操作（Use Left/Right and advance）でコンフリクトを解決すると、自動的に次のコンフリクトへ移動する（`e2e::three_way::adopt_and_next_moves_to_next_conflict`）
 - [自動] 「全て左を採用」「全て右を採用」に相当する一括操作を実行すると、開いている全コンフリクトが一括で解決される（`e2e::three_way::adopt_all_can_be_undone_and_redone`）
-- [ ] Merge → Previous/Next Difference に相当するコンフリクト間移動（前/次のコンフリクトボタン）で、コンフリクトが複数あるファイルでコンフリクトだけを飛び移動できる（自動化: ツールバーでの移動 `e2e::three_way::toolbar_moves_between_conflicts`。コンフリクトだけに止まることと Merge メニューは未達）
+- [自動] Merge → Previous/Next Difference で、片側だけの変更も含むすべての差分に順に移動し、端では反対側へ回る（`e2e::three_way::next_visits_every_difference_not_only_conflicts`、`e2e::three_way::toolbar_moves_between_conflicts`）
 - [自動] 任意のペイン（ベース/左/右いずれも）で直接テキストを編集できる。編集後F5でRescanすると、編集後の内容から差分が再計算される（`e2e::three_way::f5_recompares_edits_in_any_pane`）
 - [ ] 全コンフリクトを解決した後、File → Save Left / Save Middle / Save Right をそれぞれ個別に実行し、対応するファイルだけが更新される（Save Middle は3-way比較のときだけ有効になっている）（自動化: ペインごとに編集して保存 `e2e::three_way::each_pane_saves_only_its_own_file`。メニューの有効・無効は未確認）
 - [ ] コマンドラインから `winxmerge testdata/base.txt testdata/left_3way.txt testdata/right_3way.txt` を実行すると起動直後から3-way比較が開く

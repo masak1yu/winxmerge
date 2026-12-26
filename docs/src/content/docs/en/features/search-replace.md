@@ -22,7 +22,7 @@ The search bar includes replace functionality:
 
 Press **Cmd+G** to open the Go to dialog. Enter a line number to jump directly to that position.
 
-Select **Difference** to jump by difference number instead, using the same numbers as the status bar ("Difference 3 of 12"). Numbers past the end go to the last difference. In a 3-way diff this is the conflict number.
+Select **Difference** to jump by difference number instead, using the same numbers as the status bar ("Difference 3 of 12"). Numbers past the end go to the last difference. A 3-way diff works the same way, and changes on one side only are counted too.
 
 ## Bookmarks
 

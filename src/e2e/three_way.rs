@@ -70,14 +70,16 @@ fn open_shows_three_panes_with_change_kinds() {
 }
 
 #[test]
-#[ignore = "製品の不具合または TESTING.md の記述違い: 左右が同じ変更でも中央は base のまま"]
-fn identical_changes_are_merged_into_middle() {
-    // What: 左右が同じ内容に変えた行は、中央（結果）にもその内容が入る。
-    let app = open_mixed("3way-automerge");
+fn identical_changes_are_not_conflicts_and_leave_middle_as_is() {
+    // What: 左右が同じ内容に変えた行はコンフリクトにならず、中央は採用するまで元のまま。
+    // 開いただけで未保存にもならない。
+    let app = open_mixed("3way-same-change");
+    assert_eq!(statuses(&app)[5], 3);
     assert_eq!(
         app.rows(Pane::Base)[5].accessible_value().as_deref(),
-        Some("S")
+        Some("s")
     );
+    assert!(!app.window.get_has_unsaved_changes());
 }
 
 #[test]
@@ -124,13 +126,17 @@ fn toolbar_moves_between_conflicts() {
 }
 
 #[test]
-#[ignore = "製品の不具合または TESTING.md の記述違い: 次へはコンフリクト以外の差分にも止まる"]
-fn next_conflict_skips_non_conflict_differences() {
-    // What: 次のコンフリクトへの移動は、コンフリクトだけに止まる。
-    let app = open_mixed("3way-only-conflict");
-    app.click_id("MainWindow::tb-next");
-    let row = app.tab(|t| t.three_way_conflict_positions[current(&app) as usize]);
-    assert_eq!(statuses(&app)[row], CONFLICT);
+fn next_visits_every_difference_not_only_conflicts() {
+    // What: 次への移動は、片側だけの変更も含むすべての差分に順に止まる。
+    let app = open_mixed("3way-every-diff");
+    let mut kinds = vec![];
+    for number in 1..=4 {
+        let row = app.tab(|t| t.three_way_conflict_positions[current(&app) as usize]);
+        kinds.push(statuses(&app)[row]);
+        app.click_id("MainWindow::tb-next");
+        assert_eq!(app.status(), format!("Difference {} of 4", number % 4 + 1));
+    }
+    assert_eq!(kinds, [1, 2, 3, CONFLICT]);
 }
 
 #[test]

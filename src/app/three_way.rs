@@ -299,7 +299,7 @@ pub(super) fn select_conflict(window: &MainWindow, state: &mut AppState, new_ind
     }
 
     window.set_status_text(SharedString::from(format!(
-        "Conflict {} of {}",
+        "Difference {} of {}",
         new_index + 1,
         total
     )));
