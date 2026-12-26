@@ -1,5 +1,8 @@
 use chardetng::EncodingDetector;
 use encoding_rs::Encoding;
+use similar::{Algorithm, capture_diff_slices_deadline};
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Return true if the byte slice looks like binary (contains null bytes in first 8KB).
 pub fn is_binary(data: &[u8]) -> bool {
@@ -71,22 +74,18 @@ fn try_bom(bytes: &[u8]) -> Option<(String, &'static str)> {
 /// Detect the dominant line ending type from raw file bytes.
 pub fn detect_eol(bytes: &[u8]) -> &'static str {
     // F12: not `contains(&b'\n')` for LF — every CRLF has a \n too, so CRLF-only files read as Mixed.
-    let truncated = bytes.len() > 65536;
-    let check = &bytes[..bytes.len().min(65536)];
+    // 先頭だけで打ち切らない。後ろの改行が先頭の種類に書き換わるため (#89)。
     let (mut crlf, mut cr, mut lf) = (false, false, false);
     let mut i = 0;
-    while i < check.len() {
-        if check[i] == b'\r' {
-            if check.get(i + 1) == Some(&b'\n') {
+    while i < bytes.len() {
+        if bytes[i] == b'\r' {
+            if bytes.get(i + 1) == Some(&b'\n') {
                 crlf = true;
                 i += 2;
                 continue;
             }
-            // Not counted when cut off at the scan limit: it may be half of a CRLF.
-            if i + 1 < check.len() || !truncated {
-                cr = true;
-            }
-        } else if check[i] == b'\n' {
+            cr = true;
+        } else if bytes[i] == b'\n' {
             lf = true;
         }
         i += 1;
@@ -103,11 +102,82 @@ pub fn detect_eol(bytes: &[u8]) -> &'static str {
 /// 保存用に `\n` 区切りの本文を元ファイルの改行コードへ戻す (#75)。
 /// `eol` は `detect_eol` の戻り値。"CRLF"/"CR" のみ変換し、LF/Mixed/空は LF のまま。
 pub fn apply_eol(text: &str, eol: &str) -> String {
+    // 先に揃えるのは、CSV のセル内の \r\n が \r\r\n にならないようにするため。
     match eol {
-        "CRLF" => text.replace('\n', "\r\n"),
-        "CR" => text.replace('\n', "\r"),
+        "CRLF" => text.replace("\r\n", "\n").replace('\n', "\r\n"),
+        "CR" => text.replace("\r\n", "\n").replace('\n', "\r"),
         _ => text.to_string(),
     }
+}
+
+/// 行を (本文, 改行) に分ける。改行は `\r\n` / `\n` / 単独の `\r`。
+fn split_eols(mut text: &str) -> Vec<(&str, &str)> {
+    let mut lines = Vec::new();
+    while !text.is_empty() {
+        let start = text.find(['\r', '\n']).unwrap_or(text.len());
+        let len = if text[start..].starts_with("\r\n") {
+            2
+        } else {
+            usize::from(start < text.len())
+        };
+        lines.push((&text[..start], &text[start..start + len]));
+        text = &text[start + len..];
+    }
+    lines
+}
+
+/// `\n` 区切りの `text` に、`original` の対応する行の改行コードを付け直す (#89)。
+pub fn restore_mixed_eol(text: &str, original: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let new = split_eols(&text);
+    let old = split_eols(original);
+    let old_lines: Vec<&str> = old.iter().map(|l| l.0).collect();
+    let new_lines: Vec<&str> = new.iter().map(|l| l.0).collect();
+    // 期限を付けるのは、大きく書き換わった巨大ファイルで保存が固まらないようにするため。
+    let ops = capture_diff_slices_deadline(
+        Algorithm::Myers,
+        &old_lines,
+        &new_lines,
+        Some(Instant::now() + Duration::from_secs(1)),
+    );
+
+    let mut last = old
+        .iter()
+        .map(|l| l.1)
+        .find(|e| !e.is_empty())
+        .unwrap_or("\n");
+    let mut out = String::with_capacity(text.len() + new.len());
+    for op in ops {
+        let old_range = op.old_range();
+        for (k, i) in op.new_range().enumerate() {
+            let (line, new_eol) = new[i];
+            // 一致・置換は同じ位置の元の行。追加分と改行の無い元の最終行は直前の改行。
+            if k < old_range.len() {
+                let old_eol = old[old_range.start + k].1;
+                if !old_eol.is_empty() {
+                    last = old_eol;
+                }
+            }
+            out.push_str(line);
+            if !new_eol.is_empty() {
+                out.push_str(last);
+            }
+        }
+    }
+    out
+}
+
+/// 保存するバイト列を作る。"Mixed" は上書き前の `path` の内容から行ごとの改行を引き継ぐので、
+/// 書き込みより先に呼ぶこと。
+pub fn encode_for_save(text: &str, eol: &str, encoding: &str, path: Option<&Path>) -> Vec<u8> {
+    let original = path
+        .filter(|_| eol == "Mixed")
+        .and_then(|p| std::fs::read(p).ok());
+    let text = match original {
+        Some(bytes) => restore_mixed_eol(text, &decode_file(&bytes).0),
+        None => apply_eol(text, eol),
+    };
+    encode_text(&text, encoding)
 }
 
 /// 既存ファイルの改行コードを検出する。読めなければ空文字 (= LF 扱い)。
@@ -170,17 +240,52 @@ mod tests {
         assert_eq!(detect_eol(b"a\r\nb\n"), "Mixed");
         assert_eq!(detect_eol(b""), "");
         assert_eq!(detect_eol(b"abc"), "");
+    }
 
-        // CRLF file whose last \r\n straddles the limit.
-        let mut crlf_cut = b"a\r\n".to_vec();
-        crlf_cut.resize(65535, b'a');
-        crlf_cut.extend_from_slice(b"\r\n");
-        assert_eq!(detect_eol(&crlf_cut), "CRLF");
+    #[test]
+    fn detect_eol_scans_past_64kib() {
+        // What: 64KiB より後ろにだけ違う改行があっても Mixed になる。
+        let mut bytes = b"a\r\n".to_vec();
+        bytes.resize(70000, b'a');
+        bytes.push(b'\n');
+        assert_eq!(detect_eol(&bytes), "Mixed");
+    }
 
-        // CR file whose last scanned byte is a \r.
-        let mut cr_cut = b"a\r".to_vec();
-        cr_cut.resize(65535, b'a');
-        cr_cut.extend_from_slice(b"\rb");
-        assert_eq!(detect_eol(&cr_cut), "CR");
+    #[test]
+    fn apply_eol_does_not_double_cr() {
+        // What: 本文にすでにある \r\n (CSV のセル内改行) が \r\r\n にならない。
+        assert_eq!(apply_eol("\"x\r\ny\"\n", "CRLF"), "\"x\r\ny\"\r\n");
+        assert_eq!(apply_eol("\"x\r\ny\"\n", "CR"), "\"x\ry\"\r");
+    }
+
+    #[test]
+    fn restore_mixed_eol_keeps_eol_of_untouched_lines() {
+        // What: 全行一致・編集・追加・削除・\r 混在・末尾改行なしで、各行の改行が期待どおりになる。
+        let orig = "a\r\nb\nc\rd\r\n";
+        let cases = [
+            ("a\nb\nc\nd\n", orig),
+            ("a\nB\nc\nd\n", "a\r\nB\nc\rd\r\n"),
+            ("a\nb\nnew\nc\nd\n", "a\r\nb\nnew\nc\rd\r\n"),
+            ("new\na\nb\nc\nd\n", "new\r\na\r\nb\nc\rd\r\n"),
+            ("a\nc\nd\n", "a\r\nc\rd\r\n"),
+            ("a\r\nb\nc\nd\n", orig),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(restore_mixed_eol(text, orig), expected, "{text:?}");
+        }
+        // 改行の無い最終行は直前の行の改行を使う
+        assert_eq!(restore_mixed_eol("a\nb\n", "a\r\nb"), "a\r\nb\r\n");
+    }
+
+    #[test]
+    fn encode_for_save_restores_mixed_eol_from_existing_file() {
+        // What: Mixed は既存ファイルの改行を保ち、読めなければ LF のまま。
+        let path = std::env::temp_dir().join(format!("winxmerge-enc-{}", std::process::id()));
+        std::fs::write(&path, "a\r\nb\n").unwrap();
+        let save = |p| encode_for_save("a\nb\n", "Mixed", "UTF-8 (BOM)", p);
+        assert_eq!(save(Some(path.as_path())), b"\xEF\xBB\xBFa\r\nb\n");
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(save(Some(path.as_path())), b"\xEF\xBB\xBFa\nb\n");
+        assert_eq!(save(None), b"\xEF\xBB\xBFa\nb\n");
     }
 }

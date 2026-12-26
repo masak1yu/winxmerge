@@ -1,5 +1,6 @@
 //! 保存がファイルを壊さないことを、ウィンドウを開かないテスト用バックエンドで確かめる。
 use super::*;
+use crate::encoding::encode_text;
 
 /// left/right を実ファイルとして開いた状態を作る。
 fn open_pair(name: &str, ext: &str, left: &str, right: &str) -> (MainWindow, AppState, PathBuf) {
@@ -81,4 +82,41 @@ fn cr_only_file_is_split_into_lines_and_saved_unchanged() {
     collect_pending_saves(&window, &mut state);
     assert_eq!(fs::read(dir.join("l.txt")).unwrap(), b"a\rb\rc\r");
     assert_eq!(fs::read(dir.join("r.txt")).unwrap(), b"a\rx\rc\r");
+}
+
+const MIXED: &str = "a\r\nb\nc\r\nd\n";
+
+#[test]
+fn saving_unedited_mixed_eol_file_keeps_bytes() {
+    // What: 改行が混在するファイルは、無編集で保存してもバイト列が変わらない。
+    let (window, mut state, dir) = open_pair("mixed", "txt", MIXED, MIXED);
+    state.current_tab_mut().has_unsaved_changes = true;
+    collect_pending_saves(&window, &mut state);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), MIXED);
+    save_file(&window, &mut state, false);
+    assert_eq!(fs::read_to_string(dir.join("r.txt")).unwrap(), MIXED);
+}
+
+#[test]
+fn editing_one_line_of_mixed_eol_file_changes_only_its_text() {
+    // What: 混在ファイルの 1 行を編集して保存すると、変わるのはその行の本文だけ。
+    let (window, mut state, dir) = open_pair("mixed-edit", "txt", MIXED, MIXED);
+    edit_line(&window, &mut state, 1, "B", true);
+    save_file(&window, &mut state, true);
+    assert_eq!(
+        fs::read_to_string(dir.join("l.txt")).unwrap(),
+        "a\r\nB\nc\r\nd\n"
+    );
+}
+
+#[test]
+fn three_way_keeps_mixed_eol_of_left_pane() {
+    // What: 3-way の左ペインを保存しても、混在した改行が保たれる。
+    let (window, mut state, dir) = open_pair("mixed3", "txt", MIXED, "a\nb\nc\nd\n");
+    let base = dir.join("b.txt");
+    fs::write(&base, "a\nb\nc\nd\n").unwrap();
+    state.current_tab_mut().base_path = Some(base);
+    run_three_way_diff(&window, &mut state);
+    save_three_way_pane(&window, &mut state, 0);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), MIXED);
 }

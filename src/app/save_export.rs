@@ -167,9 +167,8 @@ fn save_or_queue(
     encoding: String,
     eol: &str,
 ) {
-    let text = apply_eol(&text, eol);
     if let Some(path) = path {
-        let bytes = encode_text(&text, &encoding);
+        let bytes = encode_for_save(&text, eol, &encoding, Some(path));
         if let Err(e) = fs::write(path, bytes) {
             window.set_status_text(SharedString::from(format!(
                 "Error saving {}: {}",
@@ -178,7 +177,7 @@ fn save_or_queue(
             )));
         }
     } else if !text.trim().is_empty() {
-        queue.push((tab_idx, pane, text, encoding));
+        queue.push((tab_idx, pane, apply_eol(&text, eol), encoding));
     }
 }
 
@@ -583,7 +582,7 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
     } else {
         state.current_tab().right_eol_type.clone()
     };
-    let bytes = encode_text(&apply_eol(&text, &eol), &encoding);
+    let bytes = encode_for_save(&text, &eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
@@ -644,7 +643,8 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
     };
 
     // 3-way は EOL を保持していないため、保存先の既存ファイルから検出する
-    let bytes = encode_text(&apply_eol(&text, detect_eol_of_file(&path)), &encoding);
+    let eol = detect_eol_of_file(&path);
+    let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
@@ -749,7 +749,8 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
     };
 
     // テーブルタブは EOL を保持しないため、保存先の既存ファイルから検出する
-    let bytes = encode_text(&apply_eol(&text, detect_eol_of_file(&path)), &encoding);
+    let eol = detect_eol_of_file(&path);
+    let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
