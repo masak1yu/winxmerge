@@ -575,44 +575,14 @@ pub fn set_row_selection(_window: &MainWindow, state: &mut AppState, row_idx: i3
 }
 
 pub fn copy_selection_to_right(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab();
-    if tab.selection_start < 0 {
-        return;
-    }
-    let sel_min = tab.selection_start.min(tab.selection_end) as usize;
-    let sel_max = tab.selection_start.max(tab.selection_end) as usize;
-
-    let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
-        return;
-    };
-    let row_count = lb.model.row_count();
-    let end = sel_max.min(row_count.saturating_sub(1));
-    let count = end + 1 - sel_min;
-
-    for i in sel_min..=end {
-        if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i))
-            && !lr.is_ghost
-            && !rr.is_ghost
-            && lr.status != STATUS_EQUAL
-        {
-            rr.text = lr.text.clone();
-            rr.raw_text = lr.raw_text.clone();
-            rr.status = STATUS_EQUAL;
-            rb.model.set_row_data(i, rr);
-            // Also update left status
-            let mut lr2 = lb.model.row_data(i).unwrap();
-            lr2.status = STATUS_EQUAL;
-            lb.model.set_row_data(i, lr2);
-        }
-    }
-    mark_dirty(window, state);
-    window.set_status_text(SharedString::from(format!(
-        "Copied {} lines to right",
-        count
-    )));
+    copy_selection(window, state, true);
 }
 
 pub fn copy_selection_to_left(window: &MainWindow, state: &mut AppState) {
+    copy_selection(window, state, false);
+}
+
+fn copy_selection(window: &MainWindow, state: &mut AppState, to_right: bool) {
     let tab = state.current_tab();
     if tab.selection_start < 0 {
         return;
@@ -623,30 +593,37 @@ pub fn copy_selection_to_left(window: &MainWindow, state: &mut AppState) {
     let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
         return;
     };
-    let row_count = lb.model.row_count();
-    let end = sel_max.min(row_count.saturating_sub(1));
-    let count = end + 1 - sel_min;
+    let (src, dst) = if to_right { (lb, rb) } else { (rb, lb) };
+    let (src, dst) = (src.model.clone(), dst.model.clone());
 
-    for i in sel_min..=end {
-        if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i))
-            && !lr.is_ghost
-            && !rr.is_ghost
-            && rr.status != STATUS_EQUAL
-        {
-            lr.text = rr.text.clone();
-            lr.raw_text = rr.raw_text.clone();
-            lr.status = STATUS_EQUAL;
-            lb.model.set_row_data(i, lr);
-            // Also update right status
-            let mut rr2 = rb.model.row_data(i).unwrap();
-            rr2.status = STATUS_EQUAL;
-            rb.model.set_row_data(i, rr2);
+    // 選択後に行数が減っていることがあるので、範囲は行数で切る
+    let rows: Vec<usize> = (sel_min..src.row_count().min(sel_max + 1))
+        .filter(|&i| {
+            matches!((src.row_data(i), dst.row_data(i)), (Some(s), Some(d))
+                if !s.is_ghost && !d.is_ghost && s.status != STATUS_EQUAL)
+        })
+        .collect();
+
+    if !rows.is_empty() {
+        push_undo_snapshot(state);
+        for &i in &rows {
+            if let (Some(mut s), Some(mut d)) = (src.row_data(i), dst.row_data(i)) {
+                d.text = s.text.clone();
+                d.raw_text = s.raw_text.clone();
+                d.status = STATUS_EQUAL;
+                s.status = STATUS_EQUAL;
+                dst.set_row_data(i, d);
+                src.set_row_data(i, s);
+            }
         }
+        mark_dirty(window, state);
+        window.set_can_undo(true);
+        window.set_can_redo(false);
     }
-    mark_dirty(window, state);
     window.set_status_text(SharedString::from(format!(
-        "Copied {} lines to left",
-        count
+        "Copied {} lines to {}",
+        rows.len(),
+        if to_right { "right" } else { "left" }
     )));
 }
 
@@ -891,5 +868,43 @@ mod tests {
         assert!(result.diff_count > 0);
         assert_eq!(diff(left, &merge_all_blocks(&result, true)).diff_count, 0);
         assert_eq!(diff(&merge_all_blocks(&result, false), right).diff_count, 0);
+    }
+
+    #[test]
+    fn selection_copy_can_be_undone() {
+        // What: 選択行のコピーは左右どちら向きでも、Undo で元に戻る (#97)。
+        let (window, mut state, _) =
+            super::super::save_tests::open_pair("selcopy", "txt", "a\nb\n", "a\nc\n");
+        for to_right in [true, false] {
+            set_row_selection(&window, &mut state, 0, false);
+            set_row_selection(&window, &mut state, 1, true);
+            if to_right {
+                copy_selection_to_right(&window, &mut state);
+            } else {
+                copy_selection_to_left(&window, &mut state);
+            }
+            let text = |state: &AppState| {
+                let tab = state.current_tab();
+                [&tab.left_buffer, &tab.right_buffer]
+                    .map(|b| extract_real_lines(b.as_ref().unwrap()))
+            };
+            let copied = if to_right { "a\nb\n" } else { "a\nc\n" };
+            assert_eq!(text(&state), [copied, copied]);
+            undo(&window, &mut state);
+            assert_eq!(text(&state), ["a\nb\n", "a\nc\n"]);
+        }
+    }
+
+    #[test]
+    fn selection_copy_without_changes_does_nothing() {
+        // What: 差分の無い行や範囲外の選択では、Undo の記録も未保存の印も付かない。
+        let (window, mut state, _) =
+            super::super::save_tests::open_pair("selnone", "txt", "a\nb\n", "a\nc\n");
+        for row in [0, 99] {
+            set_row_selection(&window, &mut state, row, false);
+            copy_selection_to_right(&window, &mut state);
+            assert!(state.current_tab().undo_stack.is_empty());
+            assert!(!state.current_tab().has_unsaved_changes);
+        }
     }
 }

@@ -3,7 +3,12 @@ use super::*;
 use crate::encoding::encode_text;
 
 /// left/right を実ファイルとして開いた状態を作る。
-fn open_pair(name: &str, ext: &str, left: &str, right: &str) -> (MainWindow, AppState, PathBuf) {
+pub(super) fn open_pair(
+    name: &str,
+    ext: &str,
+    left: &str,
+    right: &str,
+) -> (MainWindow, AppState, PathBuf) {
     i_slint_backend_testing::init_no_event_loop();
     let dir = std::env::temp_dir().join(format!("winxmerge-{}-{}", name, std::process::id()));
     fs::create_dir_all(&dir).unwrap();
