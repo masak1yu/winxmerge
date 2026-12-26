@@ -242,6 +242,39 @@ export component DiffView3Way inherits Rectangle {
     callback move-focus-up(/* row */ int, /* pane */ int);
     callback move-focus-down(/* row */ int, /* pane */ int);
 
+    // 3 ペインのスクロールを双方向に同期する。左への一方向の束縛にしないのは、
+    // 中央や右を直接スクロールした時点で束縛が外れ、以後ずれたままになるため。
+    in-out property <length> scroll-y <=> left-list.viewport-y;
+    in-out property <length> base-scroll-y <=> base-list.viewport-y;
+    in-out property <length> right-scroll-y <=> right-list.viewport-y;
+    changed scroll-y => {
+        if base-list.viewport-y != scroll-y { base-list.viewport-y = scroll-y; }
+        if right-list.viewport-y != scroll-y { right-list.viewport-y = scroll-y; }
+    }
+    changed base-scroll-y => {
+        if left-list.viewport-y != base-scroll-y { left-list.viewport-y = base-scroll-y; }
+        if right-list.viewport-y != base-scroll-y { right-list.viewport-y = base-scroll-y; }
+    }
+    changed right-scroll-y => {
+        if left-list.viewport-y != right-scroll-y { left-list.viewport-y = right-scroll-y; }
+        if base-list.viewport-y != right-scroll-y { base-list.viewport-y = right-scroll-y; }
+    }
+    in-out property <length> scroll-x <=> left-list.viewport-x;
+    in-out property <length> base-scroll-x <=> base-list.viewport-x;
+    in-out property <length> right-scroll-x <=> right-list.viewport-x;
+    changed scroll-x => {
+        if base-list.viewport-x != scroll-x { base-list.viewport-x = scroll-x; }
+        if right-list.viewport-x != scroll-x { right-list.viewport-x = scroll-x; }
+    }
+    changed base-scroll-x => {
+        if left-list.viewport-x != base-scroll-x { left-list.viewport-x = base-scroll-x; }
+        if right-list.viewport-x != base-scroll-x { right-list.viewport-x = base-scroll-x; }
+    }
+    changed right-scroll-x => {
+        if left-list.viewport-x != right-scroll-x { left-list.viewport-x = right-scroll-x; }
+        if base-list.viewport-x != right-scroll-x { base-list.viewport-x = right-scroll-x; }
+    }
+
     border-color: Palette.border;
     border-width: 1px;
 
@@ -353,8 +386,6 @@ export component DiffView3Way inherits Rectangle {
                 border-color: Palette.border;
                 border-width: 1px;
                 base-list := ListView {
-                    viewport-y: left-list.viewport-y;
-                    viewport-x: left-list.viewport-x;
                     viewport-width: Math.max(self.width, root.max-content-width);
                     for line[idx] in middle-lines: ThreeWayLineRow {
                         height: (root.editor-font-size + 2) * 1px;
@@ -386,8 +417,6 @@ export component DiffView3Way inherits Rectangle {
                 border-color: Palette.border;
                 border-width: 1px;
                 right-list := ListView {
-                    viewport-y: left-list.viewport-y;
-                    viewport-x: left-list.viewport-x;
                     viewport-width: Math.max(self.width, root.max-content-width);
                     for line[idx] in right-lines: ThreeWayLineRow {
                         height: (root.editor-font-size + 2) * 1px;

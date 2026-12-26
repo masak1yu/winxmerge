@@ -21,7 +21,7 @@ description: WinXMerge のキーボードショートカット一覧。
 | Alt+Home | 最初の差分 |
 | Alt+End | 最後の差分 |
 | F2 | 次のブックマーク |
-| Cmd+G | 行へジャンプ |
+| Cmd+G | 行・差分へジャンプ |
 
 ## 編集
 

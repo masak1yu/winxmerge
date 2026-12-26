@@ -94,8 +94,8 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 - Replace / Replace All
 - Available in both 2-way and 3-way diff views
 
-### Go to Line
-- Jump to a specific line number (Cmd+G)
+### Go to Line / Difference
+- Jump to a specific line number or difference number (Cmd+G)
 
 ### Bookmarks
 - Toggle bookmarks on diff lines (Cmd+M)
@@ -107,7 +107,7 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 |----------|--------|
 | Cmd+S | Save left file |
 | Cmd+F | Toggle search & replace |
-| Cmd+G | Go to line |
+| Cmd+G | Go to line / difference |
 | Cmd+M | Toggle bookmark |
 | Cmd+Z | Undo |
 | Cmd+Shift+Z | Redo |

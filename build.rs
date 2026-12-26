@@ -9,7 +9,9 @@ fn main() {
         println!("cargo:rerun-if-changed=translations/");
         let config = slint_build::CompilerConfiguration::new()
             .with_bundled_translations("translations/")
-            .with_default_translation_context(slint_build::DefaultTranslationContext::None);
+            .with_default_translation_context(slint_build::DefaultTranslationContext::None)
+            // テストが画面の要素を id で探すのに要る。配布版は大きくなるだけなので出さない
+            .with_debug_info(std::env::var("PROFILE").is_ok_and(|p| p == "debug"));
         slint_build::compile_with_config("ui/main.slint", config).unwrap();
 
         // Embed app icon into the Windows executable (requires --features embed-icon)
