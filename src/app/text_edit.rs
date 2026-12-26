@@ -130,7 +130,7 @@ pub fn copy_to_right(window: &MainWindow, state: &mut AppState, diff_index: i32)
         .as_ref()
         .map(|b| extract_real_lines(b))
         .unwrap_or_else(|| "\n".to_string());
-    let right_text = rebuild_right_after_copy_from_left_buffers(tab, diff_index);
+    let right_text = rebuild_after_block_copy(&tab.left_buffer, &tab.right_buffer, diff_index);
 
     mark_dirty(window, state);
 
@@ -195,7 +195,7 @@ pub fn copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) 
         .as_ref()
         .map(|b| extract_real_lines(b))
         .unwrap_or_else(|| "\n".to_string());
-    let left_text = rebuild_left_after_copy_from_right_buffers(tab, diff_index);
+    let left_text = rebuild_after_block_copy(&tab.right_buffer, &tab.left_buffer, diff_index);
 
     mark_dirty(window, state);
 
@@ -220,49 +220,39 @@ pub fn copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) 
 }
 
 pub fn copy_all_diffs_to_right(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab();
-    if tab.diff_positions.is_empty() {
-        return;
-    }
-
-    push_undo_snapshot(state);
-
-    // Copy all left to right: right becomes identical to left
-    let left_text = state
-        .current_tab()
-        .left_buffer
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_else(|| "\n".to_string());
-
-    mark_dirty(window, state);
-
-    recompute_diff_from_text(window, state, &left_text, &left_text);
-
-    window.set_can_undo(true);
-    window.set_can_redo(false);
-    sync_tab_list(window, state);
+    copy_all_diffs(window, state, true);
 }
 
 pub fn copy_all_diffs_to_left(window: &MainWindow, state: &mut AppState) {
+    copy_all_diffs(window, state, false);
+}
+
+fn copy_all_diffs(window: &MainWindow, state: &mut AppState, to_right: bool) {
     let tab = state.current_tab();
     if tab.diff_positions.is_empty() {
         return;
     }
 
+    let text_of = |buf: &Option<PaneBuffer>| {
+        buf.as_ref()
+            .map(extract_real_lines)
+            .unwrap_or_else(|| "\n".to_string())
+    };
+    let mut left_text = text_of(&tab.left_buffer);
+    let mut right_text = text_of(&tab.right_buffer);
+    // バッファの diff_index は使わない。F5 前の編集行に番号が無く、コピーから漏れる
+    let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
+    let merged = merge_all_blocks(&result, to_right);
+    if to_right {
+        right_text = merged;
+    } else {
+        left_text = merged;
+    }
+
     push_undo_snapshot(state);
-
-    // Left becomes right for all diffs
-    let right_text = state
-        .current_tab()
-        .right_buffer
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_else(|| "\n".to_string());
-
     mark_dirty(window, state);
 
-    recompute_diff_from_text(window, state, &right_text, &right_text);
+    recompute_diff_from_text(window, state, &left_text, &right_text);
 
     window.set_can_undo(true);
     window.set_can_redo(false);
@@ -804,64 +794,97 @@ pub fn discard_and_proceed(
     }
 }
 
-/// Rebuild what right text would be after copying left→right for one diff block.
-/// Reads from PaneBuffers.
-fn rebuild_right_after_copy_from_left_buffers(tab: &TabState, target_diff_index: i32) -> String {
-    let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
+/// 差分ブロック 1 つを `src` から `dst` へコピーした後の、`dst` の本文を返す。
+fn rebuild_after_block_copy(
+    src: &Option<PaneBuffer>,
+    dst: &Option<PaneBuffer>,
+    target_diff_index: i32,
+) -> String {
+    let (Some(src), Some(dst)) = (src, dst) else {
         return "\n".to_string();
     };
     let mut lines = Vec::new();
-    for i in 0..lb.model.row_count() {
-        let (Some(lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) else {
+    for i in 0..src.model.row_count() {
+        let (Some(s), Some(d)) = (src.model.row_data(i), dst.model.row_data(i)) else {
             continue;
         };
-        let in_target = lr.diff_index == target_diff_index || rr.diff_index == target_diff_index;
-        if in_target {
-            // Copy left→right: take non-ghost left text, skip Added rows (left=ghost)
-            if !lr.is_ghost {
-                lines.push(lr.text.to_string());
-            }
-        } else {
-            // Keep right side
-            if !rr.is_ghost {
-                lines.push(rr.text.to_string());
-            }
+        let in_target = s.diff_index == target_diff_index || d.diff_index == target_diff_index;
+        let row = if in_target { s } else { d };
+        if !row.is_ghost {
+            lines.push(row.text.to_string());
         }
     }
-    if lines.is_empty() {
-        "\n".to_string()
-    } else {
-        lines.join("\n") + "\n"
-    }
+    join_lines(&lines)
 }
 
-/// Rebuild what left text would be after copying right→left for one diff block.
-/// Reads from PaneBuffers.
-fn rebuild_left_after_copy_from_right_buffers(tab: &TabState, target_diff_index: i32) -> String {
-    let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
-        return "\n".to_string();
-    };
+/// 全差分ブロックをコピーした後の、コピー先の本文を返す。
+///
+/// コピー元の全文で置き換えないのは、ブロックの外にある Ignored 行が
+/// コピー先から消えるため (#91)。
+fn merge_all_blocks(result: &DiffResult, to_right: bool) -> String {
     let mut lines = Vec::new();
-    for i in 0..lb.model.row_count() {
-        let (Some(lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) else {
-            continue;
-        };
-        let in_target = lr.diff_index == target_diff_index || rr.diff_index == target_diff_index;
-        if in_target {
-            // Copy right→left: take non-ghost right text, skip Removed rows (right=ghost)
-            if !rr.is_ghost {
-                lines.push(rr.text.to_string());
-            }
+    for (line, block) in result.lines.iter().zip(diff_block_indices(result)) {
+        let take_left = (block >= 0) == to_right;
+        let (line_no, text) = if take_left {
+            (line.left_line_no, &line.left_text)
         } else {
-            // Keep left side
-            if !lr.is_ghost {
-                lines.push(lr.text.to_string());
-            }
+            (line.right_line_no, &line.right_text)
+        };
+        if line_no.is_some() {
+            lines.push(text.clone());
         }
     }
-    if lines.is_empty() {
-        "\n".to_string()
-    } else {
-        lines.join("\n") + "\n"
+    join_lines(&lines)
+}
+
+fn join_lines(lines: &[String]) -> String {
+    lines.join("\n") + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diff(left: &str, right: &str) -> DiffResult {
+        let options = DiffOptions {
+            ignore_blank_lines: true,
+            line_filters: vec!["^#".to_string()],
+            ..Default::default()
+        };
+        compute_diff_with_options(left, right, &options)
+    }
+
+    #[test]
+    fn block_copy_includes_ignored_lines_inside_the_block() {
+        // What: ブロックの途中にある空行も一緒にコピーされ、外側の空行は変わらない (#90)。
+        let result = diff("top\na\n\nb\nend\n", "\ntop\nx\ny\nend\n\n");
+        let (left, right) = build_pane_buffers_2way(&result, &[], &[], 4);
+        assert_eq!(
+            rebuild_after_block_copy(&Some(left), &Some(right), 0),
+            "\ntop\na\n\nb\nend\n\n"
+        );
+    }
+
+    #[test]
+    fn copy_all_keeps_ignored_lines_outside_blocks() {
+        // What: 全差分をコピーしても、コピー先だけにある空行とフィルタ対象の行が残る (#91)。
+        let plain = "top\nend\na\n";
+        let with_ignored = "# note\ntop\n\nend\nb\n";
+        let expected = "# note\ntop\n\nend\na\n";
+        assert_eq!(merge_all_blocks(&diff(plain, with_ignored), true), expected);
+        assert_eq!(
+            merge_all_blocks(&diff(with_ignored, plain), false),
+            expected
+        );
+    }
+
+    #[test]
+    fn copy_all_leaves_no_difference() {
+        // What: どちら向きに全差分をコピーしても、差分が 0 件になる。
+        let (left, right) = ("a\n\nb\nc\n# x\nd\n", "b\nq\n\nd\n# y\ne\n");
+        let result = diff(left, right);
+        assert!(result.diff_count > 0);
+        assert_eq!(diff(left, &merge_all_blocks(&result, true)).diff_count, 0);
+        assert_eq!(diff(&merge_all_blocks(&result, false), right).diff_count, 0);
     }
 }

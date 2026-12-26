@@ -29,6 +29,35 @@ pub struct PaneBuffer {
 // 2-way buffer construction
 // ---------------------------------------------------------------------------
 
+/// 各行が属する差分ブロックの番号（どのブロックでもなければ -1）を返す。
+///
+/// Ignored はブロックを切らない。同じブロックの差分行に挟まれたものだけが、
+/// そのブロックに属する。前後の端も含めないのは、差分の外側にある行まで
+/// ブロックコピーで書き換えないため (#90)。
+pub(super) fn diff_block_indices(result: &DiffResult) -> Vec<i32> {
+    let mut indices = vec![-1; result.lines.len()];
+    let mut block = -1i32;
+    let mut last_diff_row: Option<usize> = None;
+    for (i, line) in result.lines.iter().enumerate() {
+        match line.status {
+            LineStatus::Ignored => {}
+            LineStatus::Equal => last_diff_row = None,
+            _ => {
+                let start = match last_diff_row {
+                    Some(prev) => prev + 1,
+                    None => {
+                        block += 1;
+                        i
+                    }
+                };
+                indices[start..=i].fill(block);
+                last_diff_row = Some(i);
+            }
+        }
+    }
+    indices
+}
+
 /// Build two `PaneBuffer`s from a 2-way `DiffResult`.
 ///
 /// Both buffers have identical `row_count()` — ghost rows pad the shorter side.
@@ -38,25 +67,7 @@ pub fn build_pane_buffers_2way(
     right_highlights: &[i32],
     tab_width: usize,
 ) -> (PaneBuffer, PaneBuffer) {
-    // Pre-compute per-line diff block index (same logic as build_diff_line_data)
-    let mut line_block_idx: Vec<i32> = vec![-1; result.lines.len()];
-    let mut current_block = -1i32;
-    let mut was_in_diff = false;
-    for (i, line) in result.lines.iter().enumerate() {
-        // Ignored は差分ブロックを切らず、ブロックにも数えない
-        if line.status == LineStatus::Ignored {
-            continue;
-        }
-        if line.status != LineStatus::Equal {
-            if !was_in_diff {
-                current_block += 1;
-                was_in_diff = true;
-            }
-            line_block_idx[i] = current_block;
-        } else {
-            was_in_diff = false;
-        }
-    }
+    let line_block_idx = diff_block_indices(result);
 
     let mut left_rows: Vec<PaneLineData> = Vec::with_capacity(result.lines.len());
     let mut right_rows: Vec<PaneLineData> = Vec::with_capacity(result.lines.len());
