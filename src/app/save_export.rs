@@ -102,10 +102,11 @@ pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<P
                     i,
                     queue_pane,
                     path,
-                    rebuild_table_csv(
+                    table_csv_for_save(
                         &tab.table_rows,
                         table_pane,
                         tab.csv_delimiters[table_pane as usize],
+                        path.as_deref(),
                     ),
                     encoding.clone(),
                     path.as_deref().map_or("", detect_eol_of_file),
@@ -669,35 +670,68 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
     )));
 }
 
+/// 保存用の CSV テキストを作る。比較のために足した空の行と列は書き出さない (#100)。
+///
+/// 水増しかどうかは、保存先の既存ファイルの行数・列数で判断する。表に行の挿入や
+/// 削除は無く、行番号がファイルと対応するため。既存ファイルが無ければ全セルを書く。
+fn table_csv_for_save(
+    rows: &[TableRowData],
+    pane: i32,
+    delimiter: u8,
+    path: Option<&std::path::Path>,
+) -> String {
+    let Some(bytes) = path.and_then(|p| fs::read(p).ok()) else {
+        return rebuild_table_csv(rows, pane, delimiter);
+    };
+    let original = crate::csv::parse_csv(&decode_file(&bytes).0, delimiter);
+    let width = original.iter().map(Vec::len).max().unwrap_or(0);
+
+    let mut cells: Vec<Vec<String>> = table_pane_cells(rows, pane);
+    for (i, row) in cells.iter_mut().enumerate() {
+        let used = row.iter().rposition(|c| !c.is_empty()).map_or(0, |n| n + 1);
+        row.truncate(used.max(original.get(i).map_or(width, Vec::len)));
+    }
+    while cells.len() > original.len()
+        && cells.last().is_some_and(|r| r.iter().all(String::is_empty))
+    {
+        cells.pop();
+    }
+    join_csv(&cells, delimiter)
+}
+
 /// Rebuild CSV text from table rows for a given pane (0=left, 2=right, 1=base).
 pub(super) fn rebuild_table_csv(rows: &[TableRowData], pane: i32, delimiter: u8) -> String {
+    join_csv(&table_pane_cells(rows, pane), delimiter)
+}
+
+fn table_pane_cells(rows: &[TableRowData], pane: i32) -> Vec<Vec<String>> {
+    rows.iter()
+        .map(|row| {
+            let cells = match pane {
+                0 => &row.left_cells,
+                1 => &row.base_cells,
+                _ => &row.right_cells,
+            };
+            cells.iter().map(|c| c.text.to_string()).collect()
+        })
+        .collect()
+}
+
+fn join_csv(rows: &[Vec<String>], delimiter: u8) -> String {
     let delim = delimiter as char;
     let mut output = String::new();
     for row in rows {
-        let cells = match pane {
-            0 => &row.left_cells,
-            1 => &row.base_cells,
-            _ => &row.right_cells,
-        };
-        let count = cells.row_count();
-        for i in 0..count {
+        for (i, text) in row.iter().enumerate() {
             if i > 0 {
                 output.push(delim);
             }
-            if let Some(cell) = cells.row_data(i) {
-                let text = cell.text.to_string();
-                // Quote if the field contains delimiter, quote, or newline
-                if text.contains(delim)
-                    || text.contains('"')
-                    || text.contains('\n')
-                    || text.contains('\r')
-                {
-                    output.push('"');
-                    output.push_str(&text.replace('"', "\"\""));
-                    output.push('"');
-                } else {
-                    output.push_str(&text);
-                }
+            // Quote if the field contains delimiter, quote, or newline
+            if text.contains([delim, '"', '\n', '\r']) {
+                output.push('"');
+                output.push_str(&text.replace('"', "\"\""));
+                output.push('"');
+            } else {
+                output.push_str(text);
             }
         }
         output.push('\n');
@@ -714,13 +748,13 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
         return;
     }
     let delimiter = tab.csv_delimiters[pane as usize];
-    let text = rebuild_table_csv(&tab.table_rows, pane, delimiter);
-
     let (path, encoding) = match pane {
         0 => (tab.left_path.clone(), tab.left_encoding.clone()),
         1 => (tab.base_path.clone(), tab.base_encoding.clone()),
         _ => (tab.right_path.clone(), tab.right_encoding.clone()),
     };
+    // Save As で選んだ別のファイルの大きさに合わせないよう、ダイアログより先に作る
+    let text = table_csv_for_save(&tab.table_rows, pane, delimiter, path.as_deref());
 
     let path = if let Some(p) = path {
         p

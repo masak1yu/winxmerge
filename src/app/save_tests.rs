@@ -263,3 +263,29 @@ fn saving_three_way_tables_keeps_each_delimiter() {
     assert_eq!(fs::read_to_string(base).unwrap(), "a\tb\n1\t1\n");
     assert_eq!(fs::read_to_string(tsv).unwrap(), "a\tb\n1\t3\n");
 }
+
+#[test]
+fn saving_shorter_table_adds_no_padding() {
+    // What: 行数・列数が違う表を保存しても、短い方に空の行や列が増えない (#100)。
+    let right = "a,b\n1,2\n";
+    let (window, mut state, dir) = open_pair("pad", "csv", "a,b,c\n1,2,3\n4,5,6\n", right);
+    state.current_tab_mut().has_unsaved_changes = true;
+    collect_pending_saves(&window, &mut state);
+    assert_eq!(fs::read_to_string(dir.join("r.csv")).unwrap(), right);
+}
+
+#[test]
+fn saving_table_keeps_real_empty_cells_and_copied_cells() {
+    // What: 元からある空のセルと行は残り、コピーで増えた行や列は書き出される (#100)。
+    let right = "a,b\n,\n1,\n\n";
+    let (window, mut state, dir) = open_pair("pad2", "csv", "a,b\n,\n1,\n\n7,8,9\n", right);
+    save_table_file(&window, &mut state, 2);
+    assert_eq!(fs::read_to_string(dir.join("r.csv")).unwrap(), right);
+    let last = state.current_tab().diff_positions.len() as i32 - 1;
+    table_copy_to_right(&window, &mut state, last);
+    save_table_file(&window, &mut state, 2);
+    assert_eq!(
+        fs::read_to_string(dir.join("r.csv")).unwrap(),
+        format!("{right}7,8,9\n")
+    );
+}
