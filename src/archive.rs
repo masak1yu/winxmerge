@@ -76,9 +76,7 @@ pub fn compare_zip_archives(
 
         let status = match (left, right) {
             (Some(l), Some(r)) => {
-                if is_dir {
-                    FileCompareStatus::Identical
-                } else if l.crc == r.crc && l.size == r.size {
+                if is_dir || (l.crc == r.crc && l.size == r.size) {
                     FileCompareStatus::Identical
                 } else {
                     FileCompareStatus::Different

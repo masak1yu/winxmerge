@@ -272,15 +272,16 @@ pub fn navigate_conflict(window: &MainWindow, state: &mut AppState, forward: boo
 
     // Update is_current_diff on PaneBuffers (authoritative source)
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let should = i == current_pos;
-                    if row.is_current_diff != should {
-                        row.is_current_diff = should;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer]
+        .into_iter()
+        .flatten()
+    {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let should = i == current_pos;
+                if row.is_current_diff != should {
+                    row.is_current_diff = should;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -466,17 +467,17 @@ fn resolve_conflict_copy_to_base(
         mb.model.set_row_data(i, mr);
 
         // Update status on left and right panes too
-        if let Some(mut lr2) = lb.model.row_data(i) {
-            if lr2.status != new_status {
-                lr2.status = new_status;
-                lb.model.set_row_data(i, lr2);
-            }
+        if let Some(mut lr2) = lb.model.row_data(i)
+            && lr2.status != new_status
+        {
+            lr2.status = new_status;
+            lb.model.set_row_data(i, lr2);
         }
-        if let Some(mut rr2) = rb.model.row_data(i) {
-            if rr2.status != new_status {
-                rr2.status = new_status;
-                rb.model.set_row_data(i, rr2);
-            }
+        if let Some(mut rr2) = rb.model.row_data(i)
+            && rr2.status != new_status
+        {
+            rr2.status = new_status;
+            rb.model.set_row_data(i, rr2);
         }
     }
 
@@ -689,14 +690,15 @@ pub fn three_way_insert_line_after(
 
     // Renumber all three PaneBuffers and rebuild metadata
     let tab = state.current_tab_mut();
-    for buf_opt in [
+    for buf in [
         &mut tab.left_buffer,
         &mut tab.middle_buffer,
         &mut tab.right_buffer,
-    ] {
-        if let Some(buf) = buf_opt {
-            renumber_pane_buffer(buf);
-        }
+    ]
+    .into_iter()
+    .flatten()
+    {
+        renumber_pane_buffer(buf);
     }
 
     // Move focus to the new row in the correct pane
@@ -777,14 +779,15 @@ pub fn three_way_delete_line(window: &MainWindow, state: &mut AppState, row_inde
             }
         }
         // Renumber all three PaneBuffers and rebuild metadata
-        for buf_opt in [
+        for buf in [
             &mut tab.left_buffer,
             &mut tab.middle_buffer,
             &mut tab.right_buffer,
-        ] {
-            if let Some(buf) = buf_opt {
-                renumber_pane_buffer(buf);
-            }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            renumber_pane_buffer(buf);
         }
         mark_dirty_editing(window, state);
         window.set_can_undo(true);

@@ -133,15 +133,13 @@ pub fn search_text(window: &MainWindow, state: &mut AppState, query: &str) {
 /// Clear is_search_match on all PaneBuffer rows.
 fn sync_search_match_to_pane_buffers(state: &AppState, value: bool) {
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    if row.is_search_match != value {
-                        row.is_search_match = value;
-                        buf.model.set_row_data(i, row);
-                    }
-                }
+    for buf in [&tab.left_buffer, &tab.right_buffer].into_iter().flatten() {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i)
+                && row.is_search_match != value
+            {
+                row.is_search_match = value;
+                buf.model.set_row_data(i, row);
             }
         }
     }
@@ -151,15 +149,13 @@ fn sync_search_match_to_pane_buffers(state: &AppState, value: bool) {
 fn sync_search_match_to_pane_buffers_from_matches(state: &AppState) {
     let tab = state.current_tab();
     let matches: std::collections::HashSet<usize> = tab.search_matches.iter().copied().collect();
-    for buf_opt in [&tab.left_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let matched = matches.contains(&i);
-                    if row.is_search_match != matched {
-                        row.is_search_match = matched;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.right_buffer].into_iter().flatten() {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let matched = matches.contains(&i);
+                if row.is_search_match != matched {
+                    row.is_search_match = matched;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -169,15 +165,16 @@ fn sync_search_match_to_pane_buffers_from_matches(state: &AppState) {
 /// Clear/set is_search_match on all 3-way PaneBuffer rows.
 fn sync_search_match_to_3way_pane_buffers(state: &AppState, value: bool) {
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    if row.is_search_match != value {
-                        row.is_search_match = value;
-                        buf.model.set_row_data(i, row);
-                    }
-                }
+    for buf in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer]
+        .into_iter()
+        .flatten()
+    {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i)
+                && row.is_search_match != value
+            {
+                row.is_search_match = value;
+                buf.model.set_row_data(i, row);
             }
         }
     }
@@ -187,15 +184,16 @@ fn sync_search_match_to_3way_pane_buffers(state: &AppState, value: bool) {
 fn sync_search_match_to_3way_pane_buffers_from_matches(state: &AppState) {
     let tab = state.current_tab();
     let matches: std::collections::HashSet<usize> = tab.search_matches.iter().copied().collect();
-    for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let matched = matches.contains(&i);
-                    if row.is_search_match != matched {
-                        row.is_search_match = matched;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer]
+        .into_iter()
+        .flatten()
+    {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let matched = matches.contains(&i);
+                if row.is_search_match != matched {
+                    row.is_search_match = matched;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -214,14 +212,13 @@ pub fn replace_text(window: &MainWindow, state: &mut AppState, search: &str, rep
         let match_idx = tab.search_matches[tab.current_search_match as usize];
         // Replace directly in PaneBuffers (authoritative source)
         for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-            if let Some(buf) = buf_opt {
-                if let Some(row) = buf.model.row_data(match_idx) {
-                    if !row.is_ghost {
-                        replace_pane_row(buf_opt, match_idx, |t| {
-                            case_insensitive_replace(t, &search_lower, replacement)
-                        });
-                    }
-                }
+            if let Some(buf) = buf_opt
+                && let Some(row) = buf.model.row_data(match_idx)
+                && !row.is_ghost
+            {
+                replace_pane_row(buf_opt, match_idx, |t| {
+                    case_insensitive_replace(t, &search_lower, replacement)
+                });
             }
         }
         mark_dirty(window, state);
@@ -263,14 +260,13 @@ pub fn replace_all_text(
         let tab = state.current_tab();
         for &match_idx in &matches {
             for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-                if let Some(buf) = buf_opt {
-                    if let Some(row) = buf.model.row_data(match_idx) {
-                        if !row.is_ghost {
-                            replace_pane_row(buf_opt, match_idx, |t| {
-                                case_insensitive_replace(t, &search_lower, replacement)
-                            });
-                        }
-                    }
+                if let Some(buf) = buf_opt
+                    && let Some(row) = buf.model.row_data(match_idx)
+                    && !row.is_ghost
+                {
+                    replace_pane_row(buf_opt, match_idx, |t| {
+                        case_insensitive_replace(t, &search_lower, replacement)
+                    });
                 }
             }
         }

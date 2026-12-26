@@ -548,10 +548,10 @@ pub fn extract_real_lines(buffer: &PaneBuffer) -> String {
     let model = &buffer.model;
     let mut lines: Vec<String> = Vec::new();
     for i in 0..model.row_count() {
-        if let Some(row) = model.row_data(i) {
-            if !row.is_ghost {
-                lines.push(real_text(&row).to_string());
-            }
+        if let Some(row) = model.row_data(i)
+            && !row.is_ghost
+        {
+            lines.push(real_text(&row).to_string());
         }
     }
     if lines.is_empty() {
@@ -564,11 +564,11 @@ pub fn extract_real_lines(buffer: &PaneBuffer) -> String {
 /// Sync a single PaneBuffer row's text content.
 /// No-op if buffer is None or the row doesn't exist.
 pub fn sync_pane_row_text(buffer: &Option<PaneBuffer>, row_idx: usize, new_text: &str) {
-    if let Some(buf) = buffer {
-        if let Some(mut row) = buf.model.row_data(row_idx) {
-            set_row_text(&mut row, new_text);
-            buf.model.set_row_data(row_idx, row);
-        }
+    if let Some(buf) = buffer
+        && let Some(mut row) = buf.model.row_data(row_idx)
+    {
+        set_row_text(&mut row, new_text);
+        buf.model.set_row_data(row_idx, row);
     }
 }
 

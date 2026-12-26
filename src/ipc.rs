@@ -72,24 +72,22 @@ pub fn start_listener(tx: Sender<Vec<(String, String)>>) {
     };
 
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            if let Ok(stream) = stream {
-                let reader = BufReader::new(stream);
-                let pairs: Vec<(String, String)> = reader
-                    .lines()
-                    .map_while(Result::ok)
-                    .filter(|l| !l.is_empty())
-                    .map(|line| {
-                        if let Some((orig, temp)) = line.split_once('\t') {
-                            (orig.to_string(), temp.to_string())
-                        } else {
-                            (line.clone(), line)
-                        }
-                    })
-                    .collect();
-                if !pairs.is_empty() {
-                    let _ = tx.send(pairs);
-                }
+        for stream in listener.incoming().flatten() {
+            let reader = BufReader::new(stream);
+            let pairs: Vec<(String, String)> = reader
+                .lines()
+                .map_while(Result::ok)
+                .filter(|l| !l.is_empty())
+                .map(|line| {
+                    if let Some((orig, temp)) = line.split_once('\t') {
+                        (orig.to_string(), temp.to_string())
+                    } else {
+                        (line.clone(), line)
+                    }
+                })
+                .collect();
+            if !pairs.is_empty() {
+                let _ = tx.send(pairs);
             }
         }
     });

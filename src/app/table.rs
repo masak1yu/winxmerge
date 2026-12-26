@@ -214,11 +214,11 @@ fn update_cell_col_positions_model(
     width_delta: i32,
 ) {
     let count = cells.row_count();
-    if col_idx < count {
-        if let Some(mut cell) = cells.row_data(col_idx) {
-            cell.col_width_px = new_width;
-            cells.set_row_data(col_idx, cell);
-        }
+    if col_idx < count
+        && let Some(mut cell) = cells.row_data(col_idx)
+    {
+        cell.col_width_px = new_width;
+        cells.set_row_data(col_idx, cell);
     }
     for i in (col_idx + 1)..count {
         if let Some(mut cell) = cells.row_data(i) {
@@ -1337,6 +1337,7 @@ pub(super) fn run_csv_compare(
     sync_tab_list(window, state);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_csv_compare_3way(
     window: &MainWindow,
     state: &mut AppState,

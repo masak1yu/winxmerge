@@ -431,27 +431,21 @@ pub fn check_files_changed(state: &AppState) -> bool {
         return false;
     }
     // External file changes (mtime check)
-    if let Some(left_path) = &tab.left_path {
-        if let Some(old_mtime) = &tab.left_mtime {
-            if let Ok(meta) = fs::metadata(left_path) {
-                if let Ok(new_mtime) = meta.modified() {
-                    if new_mtime != *old_mtime {
-                        return true;
-                    }
-                }
-            }
-        }
+    if let Some(left_path) = &tab.left_path
+        && let Some(old_mtime) = &tab.left_mtime
+        && let Ok(meta) = fs::metadata(left_path)
+        && let Ok(new_mtime) = meta.modified()
+        && new_mtime != *old_mtime
+    {
+        return true;
     }
-    if let Some(right_path) = &tab.right_path {
-        if let Some(old_mtime) = &tab.right_mtime {
-            if let Ok(meta) = fs::metadata(right_path) {
-                if let Ok(new_mtime) = meta.modified() {
-                    if new_mtime != *old_mtime {
-                        return true;
-                    }
-                }
-            }
-        }
+    if let Some(right_path) = &tab.right_path
+        && let Some(old_mtime) = &tab.right_mtime
+        && let Ok(meta) = fs::metadata(right_path)
+        && let Ok(new_mtime) = meta.modified()
+        && new_mtime != *old_mtime
+    {
+        return true;
     }
     false
 }
@@ -473,12 +467,12 @@ pub fn rescan(window: &MainWindow, state: &mut AppState) {
         let left_text = tab
             .left_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         let right_text = tab
             .right_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         recompute_diff_from_text(window, state, &left_text, &right_text);
         window.set_status_text(SharedString::from("Compared"));
@@ -496,17 +490,17 @@ pub fn rescan(window: &MainWindow, state: &mut AppState) {
         let left_text = tab
             .left_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         let base_text = tab
             .middle_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         let right_text = tab
             .right_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         recompute_three_way_from_text(window, state, &base_text, &left_text, &right_text);
         window.set_status_text(SharedString::from("Compared"));
@@ -637,7 +631,7 @@ pub fn compare_clipboard_as_left(window: &MainWindow, state: &mut AppState) {
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_default();
     let right_text = if right_text.trim().is_empty() {
         if let Some(rp) = tab.right_path.clone() {
@@ -682,7 +676,7 @@ pub fn compare_clipboard_as_right(window: &MainWindow, state: &mut AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_default();
     let left_text = if left_text.trim().is_empty() {
         if let Some(lp) = tab.left_path.clone() {

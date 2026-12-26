@@ -101,19 +101,25 @@ fn highlight_lines_desktop(source: &str, file_path: &str) -> Vec<i32> {
                 current_highlight = None;
             }
             Ok(HighlightEvent::Source { start, end }) => {
-                if let Some(hl) = current_highlight {
-                    if hl < 21 {
-                        // Find which lines this span covers
-                        let start_line = line_starts
-                            .partition_point(|&ls| ls <= start)
-                            .saturating_sub(1);
-                        let end_line = line_starts
-                            .partition_point(|&ls| ls <= end)
-                            .saturating_sub(1);
-                        let span_len = (end - start) as u32;
-                        for line in start_line..=end_line.min(line_count - 1) {
-                            line_type_counts[line][hl] += span_len;
-                        }
+                if let Some(hl) = current_highlight
+                    && hl < 21
+                {
+                    // Find which lines this span covers
+                    let start_line = line_starts
+                        .partition_point(|&ls| ls <= start)
+                        .saturating_sub(1);
+                    let end_line = line_starts
+                        .partition_point(|&ls| ls <= end)
+                        .saturating_sub(1);
+                    let span_len = (end - start) as u32;
+                    let last_line = end_line.min(line_count - 1);
+                    // start_line が範囲外のときスライスだと panic するため、反復で飛ばす
+                    for counts in line_type_counts
+                        .iter_mut()
+                        .take(last_line + 1)
+                        .skip(start_line)
+                    {
+                        counts[hl] += span_len;
                     }
                 }
                 byte_offset = end;

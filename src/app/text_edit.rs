@@ -7,12 +7,12 @@ pub(super) fn push_undo_snapshot(state: &mut AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let tab = state.current_tab_mut();
     tab.undo_stack.push(TextSnapshot {
@@ -43,12 +43,12 @@ pub fn undo(window: &MainWindow, state: &mut AppState) {
     let current_left = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let current_right = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     tab.redo_stack.push(TextSnapshot {
         left_text: current_left,
@@ -87,12 +87,12 @@ pub fn redo(window: &MainWindow, state: &mut AppState) {
     let current_left = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let current_right = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     tab.undo_stack.push(TextSnapshot {
         left_text: current_left,
@@ -128,7 +128,7 @@ pub fn copy_to_right(window: &MainWindow, state: &mut AppState, diff_index: i32)
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = rebuild_after_block_copy(&tab.left_buffer, &tab.right_buffer, diff_index);
 
@@ -193,7 +193,7 @@ pub fn copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) 
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let left_text = rebuild_after_block_copy(&tab.right_buffer, &tab.left_buffer, diff_index);
 
@@ -266,10 +266,7 @@ pub fn copy_all_text(window: &MainWindow, state: &AppState, is_left: bool) {
     } else {
         &tab.right_buffer
     };
-    let text = buf
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_default();
+    let text = buf.as_ref().map(extract_real_lines).unwrap_or_default();
     // extract_real_lines adds trailing newline; trim for clipboard
     let text = text.trim_end_matches('\n').to_string();
 
@@ -458,10 +455,10 @@ pub fn delete_line(window: &MainWindow, state: &mut AppState, line_index: i32, i
         };
         if let Some(b) = buf {
             while prev > 0 {
-                if let Some(r) = b.model.row_data(prev as usize) {
-                    if !r.is_ghost {
-                        break;
-                    }
+                if let Some(r) = b.model.row_data(prev as usize)
+                    && !r.is_ghost
+                {
+                    break;
                 }
                 prev -= 1;
             }
@@ -537,17 +534,17 @@ pub fn copy_current_line_text(window: &MainWindow, state: &AppState, is_left: bo
     } else {
         &tab.right_buffer
     };
-    if let Some(b) = buf {
-        if let Some(row) = b.model.row_data(pos) {
-            let text = real_text(&row).to_string();
-            if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                let _ = clipboard.set_text(&text);
-                let side = if is_left { "Left" } else { "Right" };
-                window.set_status_text(SharedString::from(format!(
-                    "{} text copied to clipboard",
-                    side
-                )));
-            }
+    if let Some(b) = buf
+        && let Some(row) = b.model.row_data(pos)
+    {
+        let text = real_text(&row).to_string();
+        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+            let _ = clipboard.set_text(&text);
+            let side = if is_left { "Left" } else { "Right" };
+            window.set_status_text(SharedString::from(format!(
+                "{} text copied to clipboard",
+                side
+            )));
         }
     }
 }
@@ -564,15 +561,13 @@ pub fn set_row_selection(_window: &MainWindow, state: &mut AppState, row_idx: i3
 
     // Set is_selected on PaneBuffers directly
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let selected = i >= sel_min && i <= sel_max;
-                    if row.is_selected != selected {
-                        row.is_selected = selected;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.right_buffer].into_iter().flatten() {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let selected = i >= sel_min && i <= sel_max;
+                if row.is_selected != selected {
+                    row.is_selected = selected;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -595,17 +590,19 @@ pub fn copy_selection_to_right(window: &MainWindow, state: &mut AppState) {
     let count = end + 1 - sel_min;
 
     for i in sel_min..=end {
-        if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
-            if !lr.is_ghost && !rr.is_ghost && lr.status != STATUS_EQUAL {
-                rr.text = lr.text.clone();
-                rr.raw_text = lr.raw_text.clone();
-                rr.status = STATUS_EQUAL;
-                rb.model.set_row_data(i, rr);
-                // Also update left status
-                let mut lr2 = lb.model.row_data(i).unwrap();
-                lr2.status = STATUS_EQUAL;
-                lb.model.set_row_data(i, lr2);
-            }
+        if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i))
+            && !lr.is_ghost
+            && !rr.is_ghost
+            && lr.status != STATUS_EQUAL
+        {
+            rr.text = lr.text.clone();
+            rr.raw_text = lr.raw_text.clone();
+            rr.status = STATUS_EQUAL;
+            rb.model.set_row_data(i, rr);
+            // Also update left status
+            let mut lr2 = lb.model.row_data(i).unwrap();
+            lr2.status = STATUS_EQUAL;
+            lb.model.set_row_data(i, lr2);
         }
     }
     mark_dirty(window, state);
@@ -631,17 +628,19 @@ pub fn copy_selection_to_left(window: &MainWindow, state: &mut AppState) {
     let count = end + 1 - sel_min;
 
     for i in sel_min..=end {
-        if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
-            if !lr.is_ghost && !rr.is_ghost && rr.status != STATUS_EQUAL {
-                lr.text = rr.text.clone();
-                lr.raw_text = rr.raw_text.clone();
-                lr.status = STATUS_EQUAL;
-                lb.model.set_row_data(i, lr);
-                // Also update right status
-                let mut rr2 = rb.model.row_data(i).unwrap();
-                rr2.status = STATUS_EQUAL;
-                rb.model.set_row_data(i, rr2);
-            }
+        if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i))
+            && !lr.is_ghost
+            && !rr.is_ghost
+            && rr.status != STATUS_EQUAL
+        {
+            lr.text = rr.text.clone();
+            lr.raw_text = rr.raw_text.clone();
+            lr.status = STATUS_EQUAL;
+            lb.model.set_row_data(i, lr);
+            // Also update right status
+            let mut rr2 = rb.model.row_data(i).unwrap();
+            rr2.status = STATUS_EQUAL;
+            rb.model.set_row_data(i, rr2);
         }
     }
     mark_dirty(window, state);

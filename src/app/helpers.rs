@@ -135,7 +135,7 @@ pub fn run_plugin(window: &MainWindow, state: &AppState, command: &str) {
         .unwrap_or_default();
     let cmd = command.replace("{LEFT}", &left).replace("{RIGHT}", &right);
 
-    window.set_status_text(SharedString::from(format!("Running plugin...")));
+    window.set_status_text(SharedString::from("Running plugin...".to_string()));
     let window_weak = window.as_weak();
     let cmd_clone = cmd.clone();
     std::thread::spawn(move || {
@@ -205,29 +205,29 @@ pub fn set_diff_filter(window: &MainWindow, state: &mut AppState, filter: i32) {
 // --- Feature: Clipboard paste path ---
 
 pub fn paste_clipboard_path_left(window: &MainWindow) {
-    if let Ok(mut cb) = arboard::Clipboard::new() {
-        if let Ok(text) = cb.get_text() {
-            let path = text.trim().trim_start_matches("file://");
-            window.set_open_left_path_input(SharedString::from(path));
-        }
+    if let Ok(mut cb) = arboard::Clipboard::new()
+        && let Ok(text) = cb.get_text()
+    {
+        let path = text.trim().trim_start_matches("file://");
+        window.set_open_left_path_input(SharedString::from(path));
     }
 }
 
 pub fn paste_clipboard_path_right(window: &MainWindow) {
-    if let Ok(mut cb) = arboard::Clipboard::new() {
-        if let Ok(text) = cb.get_text() {
-            let path = text.trim().trim_start_matches("file://");
-            window.set_open_right_path_input(SharedString::from(path));
-        }
+    if let Ok(mut cb) = arboard::Clipboard::new()
+        && let Ok(text) = cb.get_text()
+    {
+        let path = text.trim().trim_start_matches("file://");
+        window.set_open_right_path_input(SharedString::from(path));
     }
 }
 
 pub fn paste_clipboard_path_base(window: &MainWindow) {
-    if let Ok(mut cb) = arboard::Clipboard::new() {
-        if let Ok(text) = cb.get_text() {
-            let path = text.trim().trim_start_matches("file://");
-            window.set_open_base_path_input(SharedString::from(path));
-        }
+    if let Ok(mut cb) = arboard::Clipboard::new()
+        && let Ok(text) = cb.get_text()
+    {
+        let path = text.trim().trim_start_matches("file://");
+        window.set_open_base_path_input(SharedString::from(path));
     }
 }
 

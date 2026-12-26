@@ -229,22 +229,22 @@ fn merge_hunks(
         loop {
             let mut expanded = false;
 
-            if let Some(h) = left_hunks.get(li) {
-                if h.old_start <= group_base_end {
-                    group_has_left = true;
-                    group_base_end = group_base_end.max(h.old_end);
-                    li += 1;
-                    expanded = true;
-                }
+            if let Some(h) = left_hunks.get(li)
+                && h.old_start <= group_base_end
+            {
+                group_has_left = true;
+                group_base_end = group_base_end.max(h.old_end);
+                li += 1;
+                expanded = true;
             }
 
-            if let Some(h) = right_hunks.get(ri) {
-                if h.old_start <= group_base_end {
-                    group_has_right = true;
-                    group_base_end = group_base_end.max(h.old_end);
-                    ri += 1;
-                    expanded = true;
-                }
+            if let Some(h) = right_hunks.get(ri)
+                && h.old_start <= group_base_end
+            {
+                group_has_right = true;
+                group_base_end = group_base_end.max(h.old_end);
+                ri += 1;
+                expanded = true;
             }
 
             if !expanded {
