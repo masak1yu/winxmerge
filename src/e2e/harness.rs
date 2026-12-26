@@ -180,6 +180,13 @@ impl App {
         std::fs::write(self.dir.join(name), content).unwrap();
     }
 
+    /// 書き込みを失敗させるため、ファイルを同名のフォルダに置き換える。
+    pub fn replace_with_directory(&self, name: &str) {
+        let path = self.dir.join(name);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(path).unwrap();
+    }
+
     /// ペインの行の編集欄を、画面の上から順に返す。
     pub fn rows(&self, pane: Pane) -> Vec<ElementHandle> {
         let three_way = self.tab(|t| t.middle_buffer.is_some());

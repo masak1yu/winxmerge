@@ -187,7 +187,6 @@ fn copy_selection_copies_only_selected_lines() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 片側を保存すると未保存の印が全体で消え、もう片側を保存できない"]
 fn saving_one_side_keeps_the_other_side_unsaved() {
     // What: 両側が未保存のとき、左を保存した後でも右を保存できる。
     let app = open("save-both");

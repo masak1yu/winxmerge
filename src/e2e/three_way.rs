@@ -189,7 +189,6 @@ fn each_pane_saves_only_its_own_file() {
 }
 
 #[test]
-#[ignore = "#102 で直す"]
 fn saving_one_pane_keeps_other_panes_unsaved() {
     // What: 中央と右が未保存のとき、中央を保存した後も右を保存できる。
     let app = open("3way-save-rest");

@@ -38,3 +38,48 @@ fn quit_save_all_saves_edits() {
     assert_eq!(app.file("r.txt"), "one?\nTWO\nthree\n");
     assert_eq!(app.file("l.txt"), LEFT);
 }
+
+#[test]
+fn closing_after_saving_one_side_still_asks() {
+    // What: 両側を編集して左だけ保存した後に閉じると、右の編集のために確認が出る (#102)。
+    let app = open_text("close-one-side");
+    for pane in [Pane::Left, Pane::Right] {
+        app.click_line(pane, "one");
+        app.cursor_to_end();
+        app.type_text("!");
+    }
+    app.press(&[Key::Control], 's');
+    app.request_close();
+    assert!(app.window.get_show_quit_confirm());
+    app.click_label("Save(S)");
+    assert_eq!(app.file("r.txt"), "one!\nTWO\nthree\n");
+}
+
+#[test]
+fn saving_both_sides_clears_the_unsaved_mark() {
+    // What: 末尾に改行の無いファイルでも、両側を保存すれば未保存の印が消える (#102)。
+    let app = App::launch(
+        "both-saved",
+        &[("l.txt", "a\nb"), ("r.txt", "a\nc")],
+        &["l.txt", "r.txt"],
+    );
+    app.click_line(Pane::Left, "a");
+    app.type_text("!");
+    app.press(&[Key::Control], 's');
+    // 右は触っていないので、左の保存だけで未保存は無くなる
+    assert!(!app.window.get_has_unsaved_changes());
+}
+
+#[test]
+fn failed_save_all_does_not_quit() {
+    // What: 「すべて保存」で書き込めなかったら、終了せずに未保存のまま残す (#102)。
+    let app = open_text("save-fails");
+    app.click_line(Pane::Left, "one");
+    app.type_text("!");
+    app.replace_with_directory("l.txt");
+    app.request_close();
+    app.click_label("Save(S)");
+    assert!(app.window.get_has_unsaved_changes());
+    assert!(!app.window.get_show_quit_confirm());
+    assert!(app.status().starts_with("Error saving"));
+}

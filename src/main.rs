@@ -441,23 +441,28 @@ fn setup_app(
             {
                 let mut s = state.borrow_mut();
                 let vm = s.current_tab().view_mode;
+                let mut saved = true;
                 if left_choice == 0 {
                     if vm.is_table_mode() {
-                        save_table_file(&window, &mut s, 0);
+                        saved &= save_table_file(&window, &mut s, 0);
                     } else if vm == ViewMode::ThreeWayText {
-                        save_three_way_pane(&window, &mut s, 0);
+                        saved &= save_three_way_pane(&window, &mut s, 0);
                     } else {
-                        save_file(&window, &mut s, true);
+                        saved &= save_file(&window, &mut s, true);
                     }
                 }
                 if right_choice == 0 {
                     if vm.is_table_mode() {
-                        save_table_file(&window, &mut s, 2);
+                        saved &= save_table_file(&window, &mut s, 2);
                     } else if vm == ViewMode::ThreeWayText {
-                        save_three_way_pane(&window, &mut s, 2);
+                        saved &= save_three_way_pane(&window, &mut s, 2);
                     } else {
-                        save_file(&window, &mut s, false);
+                        saved &= save_file(&window, &mut s, false);
                     }
+                }
+                // 保存できなかった編集を捨てて先へ進まない
+                if !saved {
+                    return;
                 }
             }
             let ww = window.as_weak();
@@ -502,19 +507,26 @@ fn setup_app(
             let prev_active = s.active_tab;
             s.active_tab = idx as usize;
             let vm = s.current_tab().view_mode;
+            let mut saved = true;
             if vm.is_table_mode() {
-                save_table_file(&window, &mut s, 0);
+                saved &= save_table_file(&window, &mut s, 0);
                 if vm == ViewMode::CsvThreeWay {
-                    save_table_file(&window, &mut s, 1);
+                    saved &= save_table_file(&window, &mut s, 1);
                 }
-                save_table_file(&window, &mut s, 2);
+                saved &= save_table_file(&window, &mut s, 2);
             } else if vm == ViewMode::ThreeWayText {
-                save_three_way_pane(&window, &mut s, 0);
-                save_three_way_pane(&window, &mut s, 1);
-                save_three_way_pane(&window, &mut s, 2);
+                saved &= save_three_way_pane(&window, &mut s, 0);
+                saved &= save_three_way_pane(&window, &mut s, 1);
+                saved &= save_three_way_pane(&window, &mut s, 2);
             } else {
-                save_file(&window, &mut s, true);
-                save_file(&window, &mut s, false);
+                saved &= save_file(&window, &mut s, true);
+                saved &= save_file(&window, &mut s, false);
+            }
+            if !saved {
+                // 保存できなかった編集があるので、閉じずにそのタブを見せる
+                s.active_tab = prev_active;
+                switch_tab(&window, &mut s, idx);
+                return;
             }
             if let Some(tab) = s.tabs.get_mut(idx as usize) {
                 tab.has_unsaved_changes = false;
@@ -2536,6 +2548,15 @@ fn setup_app(
         window.on_quit_save_all(move || {
             let window = window_weak.unwrap();
             let queue = collect_pending_saves(&window, &mut state.borrow_mut());
+            // パスがあるのに未保存のまま残ったタブは、書き込みに失敗している。終了すると失われる
+            let failed =
+                state.borrow().tabs.iter().enumerate().any(|(i, t)| {
+                    t.has_unsaved_changes && !queue.iter().any(|(tab, ..)| *tab == i)
+                });
+            if failed {
+                window.set_show_quit_confirm(false);
+                return;
+            }
             *pending_saves.borrow_mut() = queue;
             advance();
         });
