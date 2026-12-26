@@ -53,4 +53,3 @@ jobs:
 
       - name: Run clippy
         run: cargo clippy --features desktop -- -D warnings
-        continue-on-error: true

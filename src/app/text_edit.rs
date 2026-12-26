@@ -7,12 +7,12 @@ pub(super) fn push_undo_snapshot(state: &mut AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let tab = state.current_tab_mut();
     tab.undo_stack.push(TextSnapshot {
@@ -43,12 +43,12 @@ pub fn undo(window: &MainWindow, state: &mut AppState) {
     let current_left = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let current_right = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     tab.redo_stack.push(TextSnapshot {
         left_text: current_left,
@@ -87,12 +87,12 @@ pub fn redo(window: &MainWindow, state: &mut AppState) {
     let current_left = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let current_right = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     tab.undo_stack.push(TextSnapshot {
         left_text: current_left,
@@ -128,9 +128,9 @@ pub fn copy_to_right(window: &MainWindow, state: &mut AppState, diff_index: i32)
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
-    let right_text = rebuild_right_after_copy_from_left_buffers(tab, diff_index);
+    let right_text = rebuild_after_block_copy(&tab.left_buffer, &tab.right_buffer, diff_index);
 
     mark_dirty(window, state);
 
@@ -193,9 +193,9 @@ pub fn copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) 
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
-    let left_text = rebuild_left_after_copy_from_right_buffers(tab, diff_index);
+    let left_text = rebuild_after_block_copy(&tab.right_buffer, &tab.left_buffer, diff_index);
 
     mark_dirty(window, state);
 
@@ -220,49 +220,39 @@ pub fn copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) 
 }
 
 pub fn copy_all_diffs_to_right(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab();
-    if tab.diff_positions.is_empty() {
-        return;
-    }
-
-    push_undo_snapshot(state);
-
-    // Copy all left to right: right becomes identical to left
-    let left_text = state
-        .current_tab()
-        .left_buffer
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_else(|| "\n".to_string());
-
-    mark_dirty(window, state);
-
-    recompute_diff_from_text(window, state, &left_text, &left_text);
-
-    window.set_can_undo(true);
-    window.set_can_redo(false);
-    sync_tab_list(window, state);
+    copy_all_diffs(window, state, true);
 }
 
 pub fn copy_all_diffs_to_left(window: &MainWindow, state: &mut AppState) {
+    copy_all_diffs(window, state, false);
+}
+
+fn copy_all_diffs(window: &MainWindow, state: &mut AppState, to_right: bool) {
     let tab = state.current_tab();
     if tab.diff_positions.is_empty() {
         return;
     }
 
+    let text_of = |buf: &Option<PaneBuffer>| {
+        buf.as_ref()
+            .map(extract_real_lines)
+            .unwrap_or_else(|| "\n".to_string())
+    };
+    let mut left_text = text_of(&tab.left_buffer);
+    let mut right_text = text_of(&tab.right_buffer);
+    // バッファの diff_index は使わない。F5 前の編集行に番号が無く、コピーから漏れる
+    let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
+    let merged = merge_all_blocks(&result, to_right);
+    if to_right {
+        right_text = merged;
+    } else {
+        left_text = merged;
+    }
+
     push_undo_snapshot(state);
-
-    // Left becomes right for all diffs
-    let right_text = state
-        .current_tab()
-        .right_buffer
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_else(|| "\n".to_string());
-
     mark_dirty(window, state);
 
-    recompute_diff_from_text(window, state, &right_text, &right_text);
+    recompute_diff_from_text(window, state, &left_text, &right_text);
 
     window.set_can_undo(true);
     window.set_can_redo(false);
@@ -276,10 +266,7 @@ pub fn copy_all_text(window: &MainWindow, state: &AppState, is_left: bool) {
     } else {
         &tab.right_buffer
     };
-    let text = buf
-        .as_ref()
-        .map(|b| extract_real_lines(b))
-        .unwrap_or_default();
+    let text = buf.as_ref().map(extract_real_lines).unwrap_or_default();
     // extract_real_lines adds trailing newline; trim for clipboard
     let text = text.trim_end_matches('\n').to_string();
 
@@ -315,21 +302,22 @@ pub fn insert_line_after(
 
     push_undo_snapshot(state);
 
-    let tail = {
+    let tail_row = {
         let tab = state.current_tab();
         let buf = if is_left {
             &tab.left_buffer
         } else {
             &tab.right_buffer
         };
-        let text = buf
+        let mut row = buf
             .as_ref()
             .and_then(|b| b.model.row_data(line_index as usize))
-            .map(|r| r.text)
-            .unwrap_or_default();
+            .unwrap_or_else(|| ghost_pane_line(-1));
+        let text = row.text.clone();
         let (head, tail) = split_at_cursor(&text, byte_offset);
         sync_pane_row_text(buf, line_index as usize, head);
-        SharedString::from(tail)
+        set_row_text(&mut row, tail);
+        row
     };
 
     let insert_at = (line_index + 1) as usize;
@@ -342,7 +330,8 @@ pub fn insert_line_after(
     };
     let real_row = PaneLineData {
         line_no: SharedString::from("?"),
-        text: tail,
+        text: tail_row.text,
+        raw_text: tail_row.raw_text,
         is_ghost: false,
         status,
         diff_index: -1,
@@ -355,6 +344,7 @@ pub fn insert_line_after(
     let ghost_row = PaneLineData {
         line_no: SharedString::from(""),
         text: SharedString::from(""),
+        raw_text: SharedString::default(),
         is_ghost: true,
         status: STATUS_EQUAL,
         diff_index: -1,
@@ -465,10 +455,10 @@ pub fn delete_line(window: &MainWindow, state: &mut AppState, line_index: i32, i
         };
         if let Some(b) = buf {
             while prev > 0 {
-                if let Some(r) = b.model.row_data(prev as usize) {
-                    if !r.is_ghost {
-                        break;
-                    }
+                if let Some(r) = b.model.row_data(prev as usize)
+                    && !r.is_ghost
+                {
+                    break;
                 }
                 prev -= 1;
             }
@@ -544,17 +534,17 @@ pub fn copy_current_line_text(window: &MainWindow, state: &AppState, is_left: bo
     } else {
         &tab.right_buffer
     };
-    if let Some(b) = buf {
-        if let Some(row) = b.model.row_data(pos) {
-            let text = row.text.to_string();
-            if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                let _ = clipboard.set_text(&text);
-                let side = if is_left { "Left" } else { "Right" };
-                window.set_status_text(SharedString::from(format!(
-                    "{} text copied to clipboard",
-                    side
-                )));
-            }
+    if let Some(b) = buf
+        && let Some(row) = b.model.row_data(pos)
+    {
+        let text = real_text(&row).to_string();
+        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+            let _ = clipboard.set_text(&text);
+            let side = if is_left { "Left" } else { "Right" };
+            window.set_status_text(SharedString::from(format!(
+                "{} text copied to clipboard",
+                side
+            )));
         }
     }
 }
@@ -571,15 +561,13 @@ pub fn set_row_selection(_window: &MainWindow, state: &mut AppState, row_idx: i3
 
     // Set is_selected on PaneBuffers directly
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let selected = i >= sel_min && i <= sel_max;
-                    if row.is_selected != selected {
-                        row.is_selected = selected;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.right_buffer].into_iter().flatten() {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let selected = i >= sel_min && i <= sel_max;
+                if row.is_selected != selected {
+                    row.is_selected = selected;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -602,16 +590,19 @@ pub fn copy_selection_to_right(window: &MainWindow, state: &mut AppState) {
     let count = end + 1 - sel_min;
 
     for i in sel_min..=end {
-        if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
-            if !lr.is_ghost && !rr.is_ghost && lr.status != STATUS_EQUAL {
-                rr.text = lr.text.clone();
-                rr.status = STATUS_EQUAL;
-                rb.model.set_row_data(i, rr);
-                // Also update left status
-                let mut lr2 = lb.model.row_data(i).unwrap();
-                lr2.status = STATUS_EQUAL;
-                lb.model.set_row_data(i, lr2);
-            }
+        if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i))
+            && !lr.is_ghost
+            && !rr.is_ghost
+            && lr.status != STATUS_EQUAL
+        {
+            rr.text = lr.text.clone();
+            rr.raw_text = lr.raw_text.clone();
+            rr.status = STATUS_EQUAL;
+            rb.model.set_row_data(i, rr);
+            // Also update left status
+            let mut lr2 = lb.model.row_data(i).unwrap();
+            lr2.status = STATUS_EQUAL;
+            lb.model.set_row_data(i, lr2);
         }
     }
     mark_dirty(window, state);
@@ -637,16 +628,19 @@ pub fn copy_selection_to_left(window: &MainWindow, state: &mut AppState) {
     let count = end + 1 - sel_min;
 
     for i in sel_min..=end {
-        if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
-            if !lr.is_ghost && !rr.is_ghost && rr.status != STATUS_EQUAL {
-                lr.text = rr.text.clone();
-                lr.status = STATUS_EQUAL;
-                lb.model.set_row_data(i, lr);
-                // Also update right status
-                let mut rr2 = rb.model.row_data(i).unwrap();
-                rr2.status = STATUS_EQUAL;
-                rb.model.set_row_data(i, rr2);
-            }
+        if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i))
+            && !lr.is_ghost
+            && !rr.is_ghost
+            && rr.status != STATUS_EQUAL
+        {
+            lr.text = rr.text.clone();
+            lr.raw_text = rr.raw_text.clone();
+            lr.status = STATUS_EQUAL;
+            lb.model.set_row_data(i, lr);
+            // Also update right status
+            let mut rr2 = rb.model.row_data(i).unwrap();
+            rr2.status = STATUS_EQUAL;
+            rb.model.set_row_data(i, rr2);
         }
     }
     mark_dirty(window, state);
@@ -687,6 +681,7 @@ pub fn new_blank_text(window: &MainWindow, state: &mut AppState) {
         let blank_line = PaneLineData {
             line_no: SharedString::from("1"),
             text: SharedString::from(""),
+            raw_text: SharedString::default(),
             is_ghost: false,
             status: STATUS_EQUAL,
             diff_index: -1,
@@ -804,64 +799,97 @@ pub fn discard_and_proceed(
     }
 }
 
-/// Rebuild what right text would be after copying left→right for one diff block.
-/// Reads from PaneBuffers.
-fn rebuild_right_after_copy_from_left_buffers(tab: &TabState, target_diff_index: i32) -> String {
-    let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
+/// 差分ブロック 1 つを `src` から `dst` へコピーした後の、`dst` の本文を返す。
+fn rebuild_after_block_copy(
+    src: &Option<PaneBuffer>,
+    dst: &Option<PaneBuffer>,
+    target_diff_index: i32,
+) -> String {
+    let (Some(src), Some(dst)) = (src, dst) else {
         return "\n".to_string();
     };
     let mut lines = Vec::new();
-    for i in 0..lb.model.row_count() {
-        let (Some(lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) else {
+    for i in 0..src.model.row_count() {
+        let (Some(s), Some(d)) = (src.model.row_data(i), dst.model.row_data(i)) else {
             continue;
         };
-        let in_target = lr.diff_index == target_diff_index || rr.diff_index == target_diff_index;
-        if in_target {
-            // Copy left→right: take non-ghost left text, skip Added rows (left=ghost)
-            if !lr.is_ghost {
-                lines.push(lr.text.to_string());
-            }
-        } else {
-            // Keep right side
-            if !rr.is_ghost {
-                lines.push(rr.text.to_string());
-            }
+        let in_target = s.diff_index == target_diff_index || d.diff_index == target_diff_index;
+        let row = if in_target { s } else { d };
+        if !row.is_ghost {
+            lines.push(real_text(&row).to_string());
         }
     }
-    if lines.is_empty() {
-        "\n".to_string()
-    } else {
-        lines.join("\n") + "\n"
-    }
+    join_lines(&lines)
 }
 
-/// Rebuild what left text would be after copying right→left for one diff block.
-/// Reads from PaneBuffers.
-fn rebuild_left_after_copy_from_right_buffers(tab: &TabState, target_diff_index: i32) -> String {
-    let (Some(lb), Some(rb)) = (&tab.left_buffer, &tab.right_buffer) else {
-        return "\n".to_string();
-    };
+/// 全差分ブロックをコピーした後の、コピー先の本文を返す。
+///
+/// コピー元の全文で置き換えないのは、ブロックの外にある Ignored 行が
+/// コピー先から消えるため (#91)。
+fn merge_all_blocks(result: &DiffResult, to_right: bool) -> String {
     let mut lines = Vec::new();
-    for i in 0..lb.model.row_count() {
-        let (Some(lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) else {
-            continue;
-        };
-        let in_target = lr.diff_index == target_diff_index || rr.diff_index == target_diff_index;
-        if in_target {
-            // Copy right→left: take non-ghost right text, skip Removed rows (right=ghost)
-            if !rr.is_ghost {
-                lines.push(rr.text.to_string());
-            }
+    for (line, block) in result.lines.iter().zip(diff_block_indices(result)) {
+        let take_left = (block >= 0) == to_right;
+        let (line_no, text) = if take_left {
+            (line.left_line_no, &line.left_text)
         } else {
-            // Keep left side
-            if !lr.is_ghost {
-                lines.push(lr.text.to_string());
-            }
+            (line.right_line_no, &line.right_text)
+        };
+        if line_no.is_some() {
+            lines.push(text.clone());
         }
     }
-    if lines.is_empty() {
-        "\n".to_string()
-    } else {
-        lines.join("\n") + "\n"
+    join_lines(&lines)
+}
+
+fn join_lines(lines: &[String]) -> String {
+    lines.join("\n") + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diff(left: &str, right: &str) -> DiffResult {
+        let options = DiffOptions {
+            ignore_blank_lines: true,
+            line_filters: vec!["^#".to_string()],
+            ..Default::default()
+        };
+        compute_diff_with_options(left, right, &options)
+    }
+
+    #[test]
+    fn block_copy_includes_ignored_lines_inside_the_block() {
+        // What: ブロックの途中にある空行も一緒にコピーされ、外側の空行は変わらない (#90)。
+        let result = diff("top\na\n\nb\nend\n", "\ntop\nx\ny\nend\n\n");
+        let (left, right) = build_pane_buffers_2way(&result, &[], &[], 4);
+        assert_eq!(
+            rebuild_after_block_copy(&Some(left), &Some(right), 0),
+            "\ntop\na\n\nb\nend\n\n"
+        );
+    }
+
+    #[test]
+    fn copy_all_keeps_ignored_lines_outside_blocks() {
+        // What: 全差分をコピーしても、コピー先だけにある空行とフィルタ対象の行が残る (#91)。
+        let plain = "top\nend\na\n";
+        let with_ignored = "# note\ntop\n\nend\nb\n";
+        let expected = "# note\ntop\n\nend\na\n";
+        assert_eq!(merge_all_blocks(&diff(plain, with_ignored), true), expected);
+        assert_eq!(
+            merge_all_blocks(&diff(with_ignored, plain), false),
+            expected
+        );
+    }
+
+    #[test]
+    fn copy_all_leaves_no_difference() {
+        // What: どちら向きに全差分をコピーしても、差分が 0 件になる。
+        let (left, right) = ("a\n\nb\nc\n# x\nd\n", "b\nq\n\nd\n# y\ne\n");
+        let result = diff(left, right);
+        assert!(result.diff_count > 0);
+        assert_eq!(diff(left, &merge_all_blocks(&result, true)).diff_count, 0);
+        assert_eq!(diff(&merge_all_blocks(&result, false), right).diff_count, 0);
     }
 }

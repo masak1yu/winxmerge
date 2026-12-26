@@ -139,9 +139,8 @@ pub fn compute_diff_with_options(
                     });
                 }
                 // Extra deletions → Removed
-                for j in n_pairs..del_indices.len() {
-                    let (left_display, left_no) =
-                        orig_line(&left_orig_lines, &left_map, del_indices[j]);
+                for &del_idx in &del_indices[n_pairs..] {
+                    let (left_display, left_no) = orig_line(&left_orig_lines, &left_map, del_idx);
                     lines.push(DiffLine {
                         left_line_no: Some(left_no),
                         right_line_no: None,
@@ -153,9 +152,9 @@ pub fn compute_diff_with_options(
                     });
                 }
                 // Extra insertions → Added
-                for j in n_pairs..ins_indices.len() {
+                for &ins_idx in &ins_indices[n_pairs..] {
                     let (right_display, right_no) =
-                        orig_line(&right_orig_lines, &right_map, ins_indices[j]);
+                        orig_line(&right_orig_lines, &right_map, ins_idx);
                     lines.push(DiffLine {
                         left_line_no: None,
                         right_line_no: Some(right_no),
@@ -329,11 +328,11 @@ fn compute_word_diff(left: &str, right: &str) -> (Vec<WordDiffSegment>, Vec<Word
 }
 
 fn push_segment(segs: &mut Vec<WordDiffSegment>, text: &str, changed: bool) {
-    if let Some(last) = segs.last_mut() {
-        if last.changed == changed {
-            last.text.push_str(text);
-            return;
-        }
+    if let Some(last) = segs.last_mut()
+        && last.changed == changed
+    {
+        last.text.push_str(text);
+        return;
     }
     segs.push(WordDiffSegment {
         text: text.to_string(),
@@ -364,14 +363,14 @@ fn detect_moved_lines(lines: &mut [DiffLine]) {
         if text.is_empty() {
             continue;
         }
-        if let Some(added_indices) = added_texts.get_mut(&text) {
-            if let Some(added_idx) = added_indices.pop() {
-                lines[i].status = LineStatus::Moved;
-                lines[added_idx].status = LineStatus::Moved;
-                // Copy text across for display
-                lines[i].right_text = lines[added_idx].right_text.clone();
-                lines[added_idx].left_text = lines[i].left_text.clone();
-            }
+        if let Some(added_indices) = added_texts.get_mut(&text)
+            && let Some(added_idx) = added_indices.pop()
+        {
+            lines[i].status = LineStatus::Moved;
+            lines[added_idx].status = LineStatus::Moved;
+            // Copy text across for display
+            lines[i].right_text = lines[added_idx].right_text.clone();
+            lines[added_idx].left_text = lines[i].left_text.clone();
         }
     }
 }

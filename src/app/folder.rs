@@ -114,6 +114,8 @@ pub(super) fn build_folder_item_data(
 }
 
 /// Display a virtual folder comparison built from IPC-received file pairs.
+// IPC は Unix 専用なので、他の OS では呼ばれない
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn display_virtual_folder(
     window: &MainWindow,
     state: &mut AppState,
@@ -235,22 +237,22 @@ pub fn folder_delete_item(window: &MainWindow, state: &mut AppState, index: i32)
         return;
     }
     let item = &tab.folder_items[index as usize];
-    if let Some(left) = &item.left_path {
-        if left.exists() {
-            if item.is_directory {
-                let _ = fs::remove_dir_all(left);
-            } else {
-                let _ = fs::remove_file(left);
-            }
+    if let Some(left) = &item.left_path
+        && left.exists()
+    {
+        if item.is_directory {
+            let _ = fs::remove_dir_all(left);
+        } else {
+            let _ = fs::remove_file(left);
         }
     }
-    if let Some(right) = &item.right_path {
-        if right.exists() {
-            if item.is_directory {
-                let _ = fs::remove_dir_all(right);
-            } else {
-                let _ = fs::remove_file(right);
-            }
+    if let Some(right) = &item.right_path
+        && right.exists()
+    {
+        if item.is_directory {
+            let _ = fs::remove_dir_all(right);
+        } else {
+            let _ = fs::remove_file(right);
         }
     }
     window.set_status_text(SharedString::from(format!(
@@ -472,7 +474,7 @@ pub fn preview_folder_item(window: &MainWindow, state: &AppState, idx: i32) {
     let name = item
         .relative_path
         .split('/')
-        .last()
+        .next_back()
         .unwrap_or(&item.relative_path)
         .to_string();
 

@@ -366,16 +366,16 @@ fn should_ignore(rel_path: &str, patterns: &[String]) -> bool {
             return true;
         }
         // *.ext pattern — match against filename
-        if let Some(ext) = pat.strip_prefix("*.") {
-            if filename.ends_with(&format!(".{}", ext)) {
-                return true;
-            }
+        if let Some(ext) = pat.strip_prefix("*.")
+            && filename.ends_with(&format!(".{}", ext))
+        {
+            return true;
         }
         // dir/ pattern
-        if let Some(dir) = pat.strip_suffix('/') {
-            if rel_path == dir || rel_path.starts_with(&format!("{}/", dir)) || filename == dir {
-                return true;
-            }
+        if let Some(dir) = pat.strip_suffix('/')
+            && (rel_path == dir || rel_path.starts_with(&format!("{}/", dir)) || filename == dir)
+        {
+            return true;
         }
         // Exact filename match
         if filename == pat {
@@ -400,18 +400,19 @@ fn format_time(time: SystemTime) -> String {
     let mut year = 1970u64;
     let mut remaining_days = days;
     loop {
-        let days_in_year = if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
-            366
-        } else {
-            365
-        };
+        let days_in_year =
+            if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) {
+                366
+            } else {
+                365
+            };
         if remaining_days < days_in_year {
             break;
         }
         remaining_days -= days_in_year;
         year += 1;
     }
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let month_days = [
         31,
         if leap { 29 } else { 28 },

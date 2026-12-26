@@ -49,6 +49,7 @@ pub fn new_blank_text_3way(window: &MainWindow, state: &mut AppState) {
     let blank_pane_row = PaneLineData {
         line_no: SharedString::from("1"),
         text: SharedString::from(""),
+        raw_text: SharedString::default(),
         is_ghost: false,
         status: 0,
         diff_index: -1,
@@ -136,9 +137,9 @@ pub fn run_three_way_diff(window: &MainWindow, state: &mut AppState) {
         return;
     }
 
-    let (base_text, base_enc) = decode_file(&base_bytes);
-    let (left_text, left_enc) = decode_file(&left_bytes);
-    let (right_text, right_enc) = decode_file(&right_bytes);
+    let (base_text, base_enc) = decode_text_file(&base_bytes);
+    let (left_text, left_enc) = decode_text_file(&left_bytes);
+    let (right_text, right_enc) = decode_text_file(&right_bytes);
 
     let diff_options = state.current_tab().diff_options.clone();
     let result =
@@ -271,15 +272,16 @@ pub fn navigate_conflict(window: &MainWindow, state: &mut AppState, forward: boo
 
     // Update is_current_diff on PaneBuffers (authoritative source)
     let tab = state.current_tab();
-    for buf_opt in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer] {
-        if let Some(buf) = buf_opt {
-            for i in 0..buf.model.row_count() {
-                if let Some(mut row) = buf.model.row_data(i) {
-                    let should = i == current_pos;
-                    if row.is_current_diff != should {
-                        row.is_current_diff = should;
-                        buf.model.set_row_data(i, row);
-                    }
+    for buf in [&tab.left_buffer, &tab.middle_buffer, &tab.right_buffer]
+        .into_iter()
+        .flatten()
+    {
+        for i in 0..buf.model.row_count() {
+            if let Some(mut row) = buf.model.row_data(i) {
+                let should = i == current_pos;
+                if row.is_current_diff != should {
+                    row.is_current_diff = should;
+                    buf.model.set_row_data(i, row);
                 }
             }
         }
@@ -447,14 +449,11 @@ fn resolve_conflict_copy_to_base(
             continue;
         }
 
-        let (src_is_ghost, src_text) = if use_left {
-            (lr.is_ghost, lr.text.clone())
-        } else {
-            (rr.is_ghost, rr.text.clone())
-        };
+        let src = if use_left { &lr } else { &rr };
 
-        if !src_is_ghost {
-            mr.text = src_text;
+        if !src.is_ghost {
+            mr.text = src.text.clone();
+            mr.raw_text = src.raw_text.clone();
             if mr.is_ghost {
                 // Convert ghost to real line in middle pane
                 mr.is_ghost = false;
@@ -468,17 +467,17 @@ fn resolve_conflict_copy_to_base(
         mb.model.set_row_data(i, mr);
 
         // Update status on left and right panes too
-        if let Some(mut lr2) = lb.model.row_data(i) {
-            if lr2.status != new_status {
-                lr2.status = new_status;
-                lb.model.set_row_data(i, lr2);
-            }
+        if let Some(mut lr2) = lb.model.row_data(i)
+            && lr2.status != new_status
+        {
+            lr2.status = new_status;
+            lb.model.set_row_data(i, lr2);
         }
-        if let Some(mut rr2) = rb.model.row_data(i) {
-            if rr2.status != new_status {
-                rr2.status = new_status;
-                rb.model.set_row_data(i, rr2);
-            }
+        if let Some(mut rr2) = rb.model.row_data(i)
+            && rr2.status != new_status
+        {
+            rr2.status = new_status;
+            rb.model.set_row_data(i, rr2);
         }
     }
 
@@ -640,14 +639,14 @@ pub fn three_way_insert_line_after(
         1 => &tab.middle_buffer,
         _ => &tab.right_buffer,
     };
-    let text = target_buf
+    let mut tail_row = target_buf
         .as_ref()
         .and_then(|b| b.model.row_data(row_index as usize))
-        .map(|r| r.text)
-        .unwrap_or_default();
+        .unwrap_or_else(|| ghost_pane_line(-1));
+    let text = tail_row.text.clone();
     let (head, tail) = split_at_cursor(&text, byte_offset);
     sync_pane_row_text(target_buf, row_index as usize, head);
-    let tail = SharedString::from(tail);
+    set_row_text(&mut tail_row, tail);
 
     // 1=LeftChanged, 3=BothChanged(base), 2=RightChanged
     let status = match pane {
@@ -668,7 +667,12 @@ pub fn three_way_insert_line_after(
                 SharedString::default()
             },
             text: if is_target {
-                tail.clone()
+                tail_row.text.clone()
+            } else {
+                SharedString::default()
+            },
+            raw_text: if is_target {
+                tail_row.raw_text.clone()
             } else {
                 SharedString::default()
             },
@@ -686,14 +690,15 @@ pub fn three_way_insert_line_after(
 
     // Renumber all three PaneBuffers and rebuild metadata
     let tab = state.current_tab_mut();
-    for buf_opt in [
+    for buf in [
         &mut tab.left_buffer,
         &mut tab.middle_buffer,
         &mut tab.right_buffer,
-    ] {
-        if let Some(buf) = buf_opt {
-            renumber_pane_buffer(buf);
-        }
+    ]
+    .into_iter()
+    .flatten()
+    {
+        renumber_pane_buffer(buf);
     }
 
     // Move focus to the new row in the correct pane
@@ -774,14 +779,15 @@ pub fn three_way_delete_line(window: &MainWindow, state: &mut AppState, row_inde
             }
         }
         // Renumber all three PaneBuffers and rebuild metadata
-        for buf_opt in [
+        for buf in [
             &mut tab.left_buffer,
             &mut tab.middle_buffer,
             &mut tab.right_buffer,
-        ] {
-            if let Some(buf) = buf_opt {
-                renumber_pane_buffer(buf);
-            }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            renumber_pane_buffer(buf);
         }
         mark_dirty_editing(window, state);
         window.set_can_undo(true);

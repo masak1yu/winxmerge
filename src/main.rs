@@ -70,8 +70,6 @@ fn main() {
         return;
     }
 
-    let is_server_mode = cli.server;
-
     // --clear-history: wipe session + recent files and exit
     if cli.clear_history {
         let mut s = settings::AppSettings::load();
@@ -82,22 +80,24 @@ fn main() {
         return;
     }
 
+    // 書き換えるのは Unix 専用の Finder 連携だけ
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut positional: Vec<String> = std::mem::take(&mut cli.paths);
 
     // Check for pending Finder Sync request (shared App Group container file).
     // If no CLI positional args, pick up paths from Finder extension.
     #[cfg(unix)]
-    if positional.is_empty() {
-        if let Some(finder_paths) = ipc::check_finder_request() {
-            positional = finder_paths;
-        }
+    if positional.is_empty()
+        && let Some(finder_paths) = ipc::check_finder_request()
+    {
+        positional = finder_paths;
     }
 
     // IPC client mode (Unix only): if we have file args and are NOT the server,
     // try to send to a running instance. If no server is running, fall through
     // to become the server ourselves and open the files directly.
     #[cfg(unix)]
-    if !is_server_mode && positional.len() >= 2 {
+    if !cli.server && positional.len() >= 2 {
         let copied = ipc::copy_to_temp(&positional);
         if ipc::try_send(&copied).is_ok() {
             return;
@@ -470,6 +470,9 @@ fn main() {
             let vm = s.current_tab().view_mode;
             if vm.is_table_mode() {
                 save_table_file(&window, &mut s, 0);
+                if vm == ViewMode::CsvThreeWay {
+                    save_table_file(&window, &mut s, 1);
+                }
                 save_table_file(&window, &mut s, 2);
             } else if vm == ViewMode::ThreeWayText {
                 save_three_way_pane(&window, &mut s, 0);
@@ -903,7 +906,12 @@ fn main() {
         let state = state.clone();
         window.on_save_base(move || {
             let window = window_weak.unwrap();
-            save_three_way_pane(&window, &mut state.borrow_mut(), 1);
+            let mut s = state.borrow_mut();
+            if s.current_tab().view_mode.is_table_mode() {
+                save_table_file(&window, &mut s, 1);
+            } else {
+                save_three_way_pane(&window, &mut s, 1);
+            }
         });
     }
 
@@ -1226,10 +1234,10 @@ fn main() {
             if let Some(vec_model) = model.as_any().downcast_ref::<VecModel<PaneLineData>>() {
                 let mut target = line_index - 1;
                 while target >= 0 {
-                    if let Some(r) = vec_model.row_data(target as usize) {
-                        if !r.is_ghost {
-                            break;
-                        }
+                    if let Some(r) = vec_model.row_data(target as usize)
+                        && !r.is_ghost
+                    {
+                        break;
                     }
                     target -= 1;
                 }
@@ -1257,10 +1265,10 @@ fn main() {
                 let count = vec_model.row_count() as i32;
                 let mut target = line_index + 1;
                 while target < count {
-                    if let Some(r) = vec_model.row_data(target as usize) {
-                        if !r.is_ghost {
-                            break;
-                        }
+                    if let Some(r) = vec_model.row_data(target as usize)
+                        && !r.is_ghost
+                    {
+                        break;
                     }
                     target += 1;
                 }
@@ -1313,10 +1321,10 @@ fn main() {
             };
             let mut target = row - 1;
             while target >= 0 {
-                if let Some(r) = pane_model.row_data(target as usize) {
-                    if !r.is_ghost {
-                        break;
-                    }
+                if let Some(r) = pane_model.row_data(target as usize)
+                    && !r.is_ghost
+                {
+                    break;
                 }
                 target -= 1;
             }
@@ -1342,10 +1350,10 @@ fn main() {
             let count = pane_model.row_count() as i32;
             let mut target = row + 1;
             while target < count {
-                if let Some(r) = pane_model.row_data(target as usize) {
-                    if !r.is_ghost {
-                        break;
-                    }
+                if let Some(r) = pane_model.row_data(target as usize)
+                    && !r.is_ghost
+                {
+                    break;
                 }
                 target += 1;
             }
@@ -1601,7 +1609,7 @@ fn main() {
             let current = window.get_file_browser_current_dir().to_string();
             let p = std::path::PathBuf::from(&current);
             if let Some(parent) = p.parent() {
-                populate_file_browser(&window, &parent.to_path_buf());
+                populate_file_browser(&window, parent);
             }
         });
     }
@@ -1842,10 +1850,10 @@ fn main() {
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(500),
             move || {
-                if let Some(window) = window_weak.upgrade() {
-                    if window.get_opt_auto_rescan() {
-                        window.invoke_check_auto_rescan();
-                    }
+                if let Some(window) = window_weak.upgrade()
+                    && window.get_opt_auto_rescan()
+                {
+                    window.invoke_check_auto_rescan();
                 }
             },
         );
@@ -1857,14 +1865,16 @@ fn main() {
     {
         let window_weak = window.as_weak();
         let state = state.clone();
+        #[cfg(unix)]
         let settings = settings.clone();
         let cli_exit_code = cli_exit_code.clone();
         let cli_startup_done = cli_startup_done.clone();
 
         // IPC accumulation buffer: (orig_left, temp_left, orig_right, temp_right)
         #[cfg(unix)]
-        let ipc_buffer: Rc<RefCell<Vec<(String, String, String, String)>>> =
-            Rc::new(RefCell::new(Vec::new()));
+        type IpcPair = (String, String, String, String);
+        #[cfg(unix)]
+        let ipc_buffer: Rc<RefCell<Vec<IpcPair>>> = Rc::new(RefCell::new(Vec::new()));
         #[cfg(unix)]
         let ipc_last_received: Rc<Cell<Option<std::time::Instant>>> = Rc::new(Cell::new(None));
         #[cfg(unix)]
@@ -1962,108 +1972,96 @@ fn main() {
                         }
 
                         // Phase 2: Flush if 500ms elapsed since last receive
-                        if let Some(last) = ipc_last_clone.get() {
-                            if last.elapsed() >= std::time::Duration::from_millis(500) {
-                                let entries: Vec<(String, String, String, String)> =
-                                    ipc_buffer_clone.borrow_mut().drain(..).collect();
-                                ipc_last_clone.set(None);
+                        if let Some(last) = ipc_last_clone.get()
+                            && last.elapsed() >= std::time::Duration::from_millis(500)
+                        {
+                            let entries: Vec<(String, String, String, String)> =
+                                ipc_buffer_clone.borrow_mut().drain(..).collect();
+                            ipc_last_clone.set(None);
 
-                                if !entries.is_empty() {
-                                    let mut s = state.borrow_mut();
+                            if !entries.is_empty() {
+                                let mut s = state.borrow_mut();
 
-                                    if entries.len() == 1 {
-                                        // Single pair: open as 2-way diff tab (existing behavior)
-                                        let (_, temp_left, _, temp_right) = &entries[0];
-                                        add_tab(&window, &mut s);
-                                        {
-                                            let tab = s.current_tab_mut();
-                                            tab.left_path =
-                                                Some(std::path::PathBuf::from(temp_left));
-                                            tab.right_path =
-                                                Some(std::path::PathBuf::from(temp_right));
-                                            tab.view_mode = ViewMode::FileDiff;
-                                        }
-                                        window.set_view_mode(ViewMode::FileDiff.as_i32());
-                                        run_diff(&window, &mut s);
-                                        app::sync_tab_list(&window, &s);
+                                if entries.len() == 1 {
+                                    // Single pair: open as 2-way diff tab (existing behavior)
+                                    let (_, temp_left, _, temp_right) = &entries[0];
+                                    add_tab(&window, &mut s);
+                                    {
+                                        let tab = s.current_tab_mut();
+                                        tab.left_path = Some(std::path::PathBuf::from(temp_left));
+                                        tab.right_path = Some(std::path::PathBuf::from(temp_right));
+                                        tab.view_mode = ViewMode::FileDiff;
+                                    }
+                                    window.set_view_mode(ViewMode::FileDiff.as_i32());
+                                    run_diff(&window, &mut s);
+                                    app::sync_tab_list(&window, &s);
+                                } else {
+                                    // Multiple pairs: build virtual folder comparison
+                                    use crate::diff::folder::compare_file_contents;
+                                    use crate::models::folder_item::FolderItem;
+
+                                    // Check for existing virtual folder tab
+                                    let existing_vf =
+                                        s.tabs.iter().position(|t| t.is_virtual_folder);
+
+                                    if let Some(idx) = existing_vf {
+                                        app::switch_tab(&window, &mut s, idx as i32);
                                     } else {
-                                        // Multiple pairs: build virtual folder comparison
-                                        use crate::diff::folder::compare_file_contents;
-                                        use crate::models::folder_item::FolderItem;
-
-                                        // Check for existing virtual folder tab
-                                        let existing_vf =
-                                            s.tabs.iter().position(|t| t.is_virtual_folder);
-
-                                        if existing_vf.is_none() {
-                                            add_tab(&window, &mut s);
-                                        } else {
-                                            let idx = existing_vf.unwrap();
-                                            app::switch_tab(&window, &mut s, idx as i32);
-                                        }
-
-                                        let items: Vec<FolderItem> = entries
-                                            .iter()
-                                            .map(
-                                                |(orig_left, temp_left, orig_right, temp_right)| {
-                                                    let left_p = std::path::Path::new(temp_left);
-                                                    let right_p = std::path::Path::new(temp_right);
-                                                    let status =
-                                                        compare_file_contents(left_p, right_p);
-                                                    // Use orig_right as fallback when orig_left is /dev/null (new file)
-                                                    let display_path = if orig_left == "/dev/null" {
-                                                        orig_right
-                                                    } else {
-                                                        orig_left
-                                                    };
-                                                    let name = std::path::Path::new(display_path)
-                                                        .file_name()
-                                                        .map(|n| n.to_string_lossy().to_string())
-                                                        .unwrap_or_else(|| display_path.clone());
-                                                    let left_meta =
-                                                        std::fs::metadata(temp_left).ok();
-                                                    let right_meta =
-                                                        std::fs::metadata(temp_right).ok();
-                                                    FolderItem {
-                                                        relative_path: name,
-                                                        is_directory: false,
-                                                        status,
-                                                        left_path: Some(left_p.to_path_buf()),
-                                                        right_path: Some(right_p.to_path_buf()),
-                                                        left_size: left_meta
-                                                            .as_ref()
-                                                            .map(|m| m.len()),
-                                                        right_size: right_meta
-                                                            .as_ref()
-                                                            .map(|m| m.len()),
-                                                        left_modified: None,
-                                                        right_modified: None,
-                                                    }
-                                                },
-                                            )
-                                            .collect();
-
-                                        if existing_vf.is_some() {
-                                            // Append to existing virtual folder
-                                            let tab = s.current_tab_mut();
-                                            tab.folder_items.extend(items.clone());
-                                        }
-
-                                        let all_items = if existing_vf.is_some() {
-                                            s.current_tab().folder_items.clone()
-                                        } else {
-                                            items
-                                        };
-
-                                        app::display_virtual_folder(&window, &mut s, all_items);
+                                        add_tab(&window, &mut s);
                                     }
 
-                                    // Save first pair to recent
-                                    let (orig_left, _, orig_right, _) = &entries[0];
-                                    let mut ss = settings.borrow_mut();
-                                    ss.add_recent(orig_left, orig_right, false);
-                                    sync_recent_entries(&window, &ss);
+                                    let items: Vec<FolderItem> = entries
+                                        .iter()
+                                        .map(|(orig_left, temp_left, orig_right, temp_right)| {
+                                            let left_p = std::path::Path::new(temp_left);
+                                            let right_p = std::path::Path::new(temp_right);
+                                            let status = compare_file_contents(left_p, right_p);
+                                            // Use orig_right as fallback when orig_left is /dev/null (new file)
+                                            let display_path = if orig_left == "/dev/null" {
+                                                orig_right
+                                            } else {
+                                                orig_left
+                                            };
+                                            let name = std::path::Path::new(display_path)
+                                                .file_name()
+                                                .map(|n| n.to_string_lossy().to_string())
+                                                .unwrap_or_else(|| display_path.clone());
+                                            let left_meta = std::fs::metadata(temp_left).ok();
+                                            let right_meta = std::fs::metadata(temp_right).ok();
+                                            FolderItem {
+                                                relative_path: name,
+                                                is_directory: false,
+                                                status,
+                                                left_path: Some(left_p.to_path_buf()),
+                                                right_path: Some(right_p.to_path_buf()),
+                                                left_size: left_meta.as_ref().map(|m| m.len()),
+                                                right_size: right_meta.as_ref().map(|m| m.len()),
+                                                left_modified: None,
+                                                right_modified: None,
+                                            }
+                                        })
+                                        .collect();
+
+                                    if existing_vf.is_some() {
+                                        // Append to existing virtual folder
+                                        let tab = s.current_tab_mut();
+                                        tab.folder_items.extend(items.clone());
+                                    }
+
+                                    let all_items = if existing_vf.is_some() {
+                                        s.current_tab().folder_items.clone()
+                                    } else {
+                                        items
+                                    };
+
+                                    app::display_virtual_folder(&window, &mut s, all_items);
                                 }
+
+                                // Save first pair to recent
+                                let (orig_left, _, orig_right, _) = &entries[0];
+                                let mut ss = settings.borrow_mut();
+                                ss.add_recent(orig_left, orig_right, false);
+                                sync_recent_entries(&window, &ss);
                             }
                         }
                     }
@@ -2413,9 +2411,8 @@ fn main() {
         });
     }
 
-    // Pending save-as queue: each item is (tab_index, pane: 0=left 1=right 2=base, text, encoding)
-    let pending_saves: Rc<RefCell<Vec<(usize, i32, String, String)>>> =
-        Rc::new(RefCell::new(Vec::new()));
+    // Pending save-as queue
+    let pending_saves: Rc<RefCell<Vec<app::PendingSave>>> = Rc::new(RefCell::new(Vec::new()));
 
     // Helper: populate save-as dialog directory listing
     fn populate_save_as_browser(window: &MainWindow, dir: &std::path::Path) {
@@ -2509,42 +2506,42 @@ fn main() {
         window.on_save_as_confirmed(move |path_str| {
             let window = window_weak.unwrap();
             let path = std::path::PathBuf::from(path_str.as_str());
-            if !path_str.is_empty() {
-                if let Some((tab_idx, pane, text, enc)) = {
+            if !path_str.is_empty()
+                && let Some((tab_idx, pane, text, enc)) = {
                     let b = pending_saves.borrow();
                     b.first().cloned()
-                } {
-                    let bytes = encode_text(&text, &enc);
-                    match fs::write(&path, &bytes) {
-                        Ok(()) => {
-                            let mut s = state.borrow_mut();
-                            match pane {
-                                0 => s.tabs[tab_idx].left_path = Some(path),
-                                2 => s.tabs[tab_idx].base_path = Some(path),
-                                _ => s.tabs[tab_idx].right_path = Some(path),
-                            }
-                            // Check if this tab is now fully saved (all sides have paths)
-                            let all_saved = if s.tabs[tab_idx].view_mode == ViewMode::ThreeWayText {
-                                s.tabs[tab_idx].left_path.is_some()
-                                    && s.tabs[tab_idx].base_path.is_some()
-                                    && s.tabs[tab_idx].right_path.is_some()
-                            } else {
-                                s.tabs[tab_idx].left_path.is_some()
-                                    && s.tabs[tab_idx].right_path.is_some()
-                            };
-                            if all_saved {
-                                s.tabs[tab_idx].has_unsaved_changes = false;
-                            }
-                            let still_unsaved = s.tabs.iter().any(|t| t.has_unsaved_changes);
-                            window.set_has_unsaved_changes(still_unsaved);
+                }
+            {
+                let bytes = encode_text(&text, &enc);
+                match fs::write(&path, &bytes) {
+                    Ok(()) => {
+                        let mut s = state.borrow_mut();
+                        match pane {
+                            0 => s.tabs[tab_idx].left_path = Some(path),
+                            2 => s.tabs[tab_idx].base_path = Some(path),
+                            _ => s.tabs[tab_idx].right_path = Some(path),
                         }
-                        Err(e) => {
-                            window.set_status_text(slint::SharedString::from(format!(
-                                "Error saving {}: {}",
-                                path.display(),
-                                e
-                            )));
+                        // Check if this tab is now fully saved (all sides have paths)
+                        let all_saved = if s.tabs[tab_idx].view_mode == ViewMode::ThreeWayText {
+                            s.tabs[tab_idx].left_path.is_some()
+                                && s.tabs[tab_idx].base_path.is_some()
+                                && s.tabs[tab_idx].right_path.is_some()
+                        } else {
+                            s.tabs[tab_idx].left_path.is_some()
+                                && s.tabs[tab_idx].right_path.is_some()
+                        };
+                        if all_saved {
+                            s.tabs[tab_idx].has_unsaved_changes = false;
                         }
+                        let still_unsaved = s.tabs.iter().any(|t| t.has_unsaved_changes);
+                        window.set_has_unsaved_changes(still_unsaved);
+                    }
+                    Err(e) => {
+                        window.set_status_text(slint::SharedString::from(format!(
+                            "Error saving {}: {}",
+                            path.display(),
+                            e
+                        )));
                     }
                 }
             }

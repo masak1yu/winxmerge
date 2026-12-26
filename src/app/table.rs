@@ -214,11 +214,11 @@ fn update_cell_col_positions_model(
     width_delta: i32,
 ) {
     let count = cells.row_count();
-    if col_idx < count {
-        if let Some(mut cell) = cells.row_data(col_idx) {
-            cell.col_width_px = new_width;
-            cells.set_row_data(col_idx, cell);
-        }
+    if col_idx < count
+        && let Some(mut cell) = cells.row_data(col_idx)
+    {
+        cell.col_width_px = new_width;
+        cells.set_row_data(col_idx, cell);
     }
     for i in (col_idx + 1)..count {
         if let Some(mut cell) = cells.row_data(i) {
@@ -293,6 +293,9 @@ fn equalize_table_row(tab: &mut TabState, row_idx: usize, copy_left_to_right: bo
 pub fn table_copy_to_right(window: &MainWindow, state: &mut AppState, diff_index: i32) {
     {
         let tab = state.current_tab();
+        if tab.view_mode == ViewMode::ExcelCompare {
+            return;
+        }
         if diff_index < 0 || diff_index as usize >= tab.diff_positions.len() {
             return;
         }
@@ -316,6 +319,9 @@ pub fn table_copy_to_right(window: &MainWindow, state: &mut AppState, diff_index
 pub fn table_copy_to_left(window: &MainWindow, state: &mut AppState, diff_index: i32) {
     {
         let tab = state.current_tab();
+        if tab.view_mode == ViewMode::ExcelCompare {
+            return;
+        }
         if diff_index < 0 || diff_index as usize >= tab.diff_positions.len() {
             return;
         }
@@ -1250,8 +1256,11 @@ pub(super) fn run_csv_compare(
 ) {
     use crate::encoding::decode_file;
 
-    let (left_text, _) = decode_file(left_bytes);
-    let (right_text, _) = decode_file(right_bytes);
+    let (left_text, left_enc) = decode_file(left_bytes);
+    let (right_text, right_enc) = decode_file(right_bytes);
+    let tab = state.current_tab_mut();
+    tab.left_encoding = left_enc.to_string();
+    tab.right_encoding = right_enc.to_string();
 
     let result = compare_csv_full(&left_text, &right_text);
 
@@ -1328,6 +1337,7 @@ pub(super) fn run_csv_compare(
     sync_tab_list(window, state);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_csv_compare_3way(
     window: &MainWindow,
     state: &mut AppState,
@@ -1340,9 +1350,13 @@ pub(super) fn run_csv_compare_3way(
 ) {
     use crate::encoding::decode_file;
 
-    let (base_text, _) = decode_file(base_bytes);
-    let (left_text, _) = decode_file(left_bytes);
-    let (right_text, _) = decode_file(right_bytes);
+    let (base_text, base_enc) = decode_file(base_bytes);
+    let (left_text, left_enc) = decode_file(left_bytes);
+    let (right_text, right_enc) = decode_file(right_bytes);
+    let tab = state.current_tab_mut();
+    tab.base_encoding = base_enc.to_string();
+    tab.left_encoding = left_enc.to_string();
+    tab.right_encoding = right_enc.to_string();
 
     let result = compare_csv_full_3way(&base_text, &left_text, &right_text);
 

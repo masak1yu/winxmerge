@@ -60,19 +60,17 @@ pub fn navigate_diff_by_status(
     let found = candidates.into_iter().find(|&idx| {
         let pos = tab.diff_positions[idx as usize];
         // Check status from PaneBuffer (non-ghost side has the real status)
-        if let Some(ref lb) = tab.left_buffer {
-            if let Some(row) = lb.model.row_data(pos) {
-                if !row.is_ghost {
-                    return row.status == status_filter;
-                }
-            }
+        if let Some(ref lb) = tab.left_buffer
+            && let Some(row) = lb.model.row_data(pos)
+            && !row.is_ghost
+        {
+            return row.status == status_filter;
         }
-        if let Some(ref rb) = tab.right_buffer {
-            if let Some(row) = rb.model.row_data(pos) {
-                if !row.is_ghost {
-                    return row.status == status_filter;
-                }
-            }
+        if let Some(ref rb) = tab.right_buffer
+            && let Some(row) = rb.model.row_data(pos)
+            && !row.is_ghost
+        {
+            return row.status == status_filter;
         }
         false
     });
@@ -122,16 +120,14 @@ pub fn goto_line(window: &MainWindow, state: &AppState, line_number: i32) {
         }
         if let Some(buf) = buf_opt {
             for i in 0..buf.model.row_count() {
-                if let Some(row) = buf.model.row_data(i) {
-                    if !row.is_ghost {
-                        if let Ok(n) = row.line_no.parse::<i32>() {
-                            if n == line_number {
-                                found_idx = Some(i);
-                                found_diff_index = row.diff_index;
-                                break;
-                            }
-                        }
-                    }
+                if let Some(row) = buf.model.row_data(i)
+                    && !row.is_ghost
+                    && let Ok(n) = row.line_no.parse::<i32>()
+                    && n == line_number
+                {
+                    found_idx = Some(i);
+                    found_diff_index = row.diff_index;
+                    break;
                 }
             }
         }
@@ -141,15 +137,13 @@ pub fn goto_line(window: &MainWindow, state: &AppState, line_number: i32) {
         window.set_status_text(SharedString::from(format!("Line {}", line_number)));
         if found_diff_index >= 0 {
             // Sync is_current_diff to PaneBuffers
-            for buf_opt in [&tab.left_buffer, &tab.right_buffer] {
-                if let Some(buf) = buf_opt {
-                    for i in 0..buf.model.row_count() {
-                        if let Some(mut row) = buf.model.row_data(i) {
-                            let should_highlight = i == idx;
-                            if row.is_current_diff != should_highlight {
-                                row.is_current_diff = should_highlight;
-                                buf.model.set_row_data(i, row);
-                            }
+            for buf in [&tab.left_buffer, &tab.right_buffer].into_iter().flatten() {
+                for i in 0..buf.model.row_count() {
+                    if let Some(mut row) = buf.model.row_data(i) {
+                        let should_highlight = i == idx;
+                        if row.is_current_diff != should_highlight {
+                            row.is_current_diff = should_highlight;
+                            buf.model.set_row_data(i, row);
                         }
                     }
                 }
@@ -364,8 +358,7 @@ pub(super) fn update_detail_pane(window: &MainWindow, diff_index: i32, tab: &Tab
             if (status == STATUS_REMOVED || status == STATUS_MODIFIED || status == STATUS_MOVED)
                 && !lr.is_ghost
             {
-                let segments =
-                    parse_word_diff_segments(&lr.text.to_string(), &lr.word_diff.to_string());
+                let segments = parse_word_diff_segments(lr.text.as_ref(), lr.word_diff.as_ref());
                 left_lines.push(DetailLineData {
                     segments,
                     is_current: true,
@@ -377,8 +370,7 @@ pub(super) fn update_detail_pane(window: &MainWindow, diff_index: i32, tab: &Tab
             if (status == STATUS_ADDED || status == STATUS_MODIFIED || status == STATUS_MOVED)
                 && !rr.is_ghost
             {
-                let segments =
-                    parse_word_diff_segments(&rr.text.to_string(), &rr.word_diff.to_string());
+                let segments = parse_word_diff_segments(rr.text.as_ref(), rr.word_diff.as_ref());
                 right_lines.push(DetailLineData {
                     segments,
                     is_current: true,

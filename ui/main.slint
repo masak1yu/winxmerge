@@ -643,7 +643,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("Open Right Folder..."); activated => { root.request-action(4); } }
             MenuSeparator {}
             MenuItem { title: @tr("Save Left"); enabled: root.has-unsaved-changes; activated => { root.save-left(); } }
-            MenuItem { title: @tr("Save Middle"); enabled: root.has-unsaved-changes && root.view-mode == 3; activated => { root.save-base(); } }
+            MenuItem { title: @tr("Save Middle"); enabled: root.has-unsaved-changes && (root.view-mode == 3 || root.view-mode == 8); activated => { root.save-base(); } }
             MenuItem { title: @tr("Save Right"); enabled: root.has-unsaved-changes; activated => { root.save-right(); } }
             MenuItem { title: @tr("Save Project..."); activated => { root.save-project(); } }
             MenuSeparator {}
@@ -1094,7 +1094,7 @@ export component MainWindow inherits Window {
                                     Text { text: @tr("Save Left"); font-size: 12px; color: Palette.foreground; x: 10px; vertical-alignment: center; }
                                     save-l-ta := TouchArea { clicked => { root.save-left(); } }
                                 }
-                                if root.view-mode == 3 : Rectangle {
+                                if root.view-mode == 3 || root.view-mode == 8 : Rectangle {
                                     height: 26px;
                                     border-radius: 3px;
                                     background: save-m-ta.has-hover ? Palette.background.darker(0.1) : transparent;
@@ -1457,7 +1457,7 @@ export component MainWindow inherits Window {
             active-sheet <=> root.excel-active-sheet;
             sheet-changed(name) => { root.table-sheet-changed(name); }
             column-resized(col-idx, new-width) => { root.table-column-resized(col-idx, new-width); }
-            inline-edit-enabled: true;
+            inline-edit-enabled: false;
             cell-edited(row, col, pane, text) => { root.table-cell-edited(row, col, pane, text); }
             vertical-stretch: 1;
         }

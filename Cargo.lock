@@ -2090,6 +2090,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "i-slint-backend-testing"
+version = "1.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06160d7126504d15969a6f286ac9de32e0de3cd62e4c9e7204c121dd332855b4"
+dependencies = [
+ "i-slint-core",
+ "vtable",
+]
+
+[[package]]
 name = "i-slint-backend-winit"
 version = "1.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6356,7 +6366,7 @@ dependencies = [
 
 [[package]]
 name = "winxmerge"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "arboard",
  "calamine",
@@ -6364,6 +6374,7 @@ dependencies = [
  "console_error_panic_hook",
  "dirs",
  "encoding_rs",
+ "i-slint-backend-testing",
  "image",
  "js-sys",
  "objc2 0.5.2",

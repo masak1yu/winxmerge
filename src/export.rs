@@ -164,13 +164,13 @@ pub fn export_html(
 
         // After each non-Equal row, emit comment row if present
         if line.status.is_change() {
-            if let Some(comment) = comments.get(&diff_block_idx) {
-                if !comment.is_empty() {
-                    html.push_str(&format!(
-                        "<tr class=\"comment-row\"><td colspan=\"4\">💬 {}</td></tr>\n",
-                        escape_html(comment)
-                    ));
-                }
+            if let Some(comment) = comments.get(&diff_block_idx)
+                && !comment.is_empty()
+            {
+                html.push_str(&format!(
+                    "<tr class=\"comment-row\"><td colspan=\"4\">💬 {}</td></tr>\n",
+                    escape_html(comment)
+                ));
             }
             diff_block_idx += 1;
         }
@@ -239,14 +239,14 @@ pub fn export_unified_diff(
         for line in &lines[hunk_start..hunk_end] {
             if let Some(n) = line.left_line_no {
                 if !left_start_set {
-                    left_start = n as u32;
+                    left_start = n;
                     left_start_set = true;
                 }
                 left_count += 1;
             }
             if let Some(n) = line.right_line_no {
                 if !right_start_set {
-                    right_start = n as u32;
+                    right_start = n;
                     right_start_set = true;
                 }
                 right_count += 1;

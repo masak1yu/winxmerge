@@ -1,13 +1,13 @@
 use super::*;
 
+/// Save As 待ちの 1 件: (tab_index, pane: 0=left 1=right 2=base, text, encoding)
+pub type PendingSave = (usize, i32, String, String);
+
 /// Save all tabs with unsaved changes.
 /// Tabs with file paths are auto-saved. Tabs without paths prompt for a filename via dialog.
 /// Sync VecModel, auto-save tabs with paths, and return a queue of
 /// (tab_index, is_left, text, encoding) for pathless sides needing a Save As dialog.
-pub fn collect_pending_saves(
-    window: &MainWindow,
-    state: &mut AppState,
-) -> Vec<(usize, i32, String, String)> {
+pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<PendingSave> {
     let mut queue = Vec::new();
     let n = state.tabs.len();
     for i in 0..n {
@@ -20,21 +20,21 @@ pub fn collect_pending_saves(
             let left_text = state.tabs[i]
                 .left_buffer
                 .as_ref()
-                .map(|b| extract_real_lines(b))
+                .map(extract_real_lines)
                 .unwrap_or_else(|| "\n".to_string());
             let base_text = state.tabs[i]
                 .middle_buffer
                 .as_ref()
-                .map(|b| extract_real_lines(b))
+                .map(extract_real_lines)
                 .unwrap_or_else(|| "\n".to_string());
             let right_text = state.tabs[i]
                 .right_buffer
                 .as_ref()
-                .map(|b| extract_real_lines(b))
+                .map(extract_real_lines)
                 .unwrap_or_else(|| "\n".to_string());
             let left_enc = state.tabs[i].left_encoding.clone();
             let right_enc = state.tabs[i].right_encoding.clone();
-            let base_enc = "UTF-8".to_string();
+            let base_enc = state.tabs[i].base_encoding.clone();
 
             save_or_queue(
                 window,
@@ -82,6 +82,34 @@ pub fn collect_pending_saves(
             {
                 state.tabs[i].has_unsaved_changes = false;
             }
+        } else if state.tabs[i].view_mode.is_table_mode() {
+            // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
+            if state.tabs[i].view_mode == ViewMode::ExcelCompare {
+                continue;
+            }
+            let tab = &state.tabs[i];
+            // (キューのペイン番号, rebuild_table_csv のペイン番号, パス, 文字コード)
+            let mut panes = vec![(0, 0, &tab.left_path, &tab.left_encoding)];
+            if tab.view_mode == ViewMode::CsvThreeWay {
+                panes.push((2, 1, &tab.base_path, &tab.base_encoding));
+            }
+            panes.push((1, 2, &tab.right_path, &tab.right_encoding));
+            let all_have_paths = panes.iter().all(|(_, _, path, _)| path.is_some());
+            for (queue_pane, table_pane, path, encoding) in panes {
+                save_or_queue(
+                    window,
+                    &mut queue,
+                    i,
+                    queue_pane,
+                    path,
+                    rebuild_table_csv(&tab.table_rows, table_pane, tab.csv_delimiter),
+                    encoding.clone(),
+                    path.as_deref().map_or("", detect_eol_of_file),
+                );
+            }
+            if all_have_paths {
+                state.tabs[i].has_unsaved_changes = false;
+            }
         } else {
             // 2-way tab: extract text from PaneBuffers (authoritative source)
 
@@ -89,7 +117,7 @@ pub fn collect_pending_saves(
             let left_text = state.tabs[i]
                 .left_buffer
                 .as_ref()
-                .map(|b| extract_real_lines(b))
+                .map(extract_real_lines)
                 .unwrap_or_else(|| "\n".to_string());
             save_or_queue(
                 window,
@@ -106,7 +134,7 @@ pub fn collect_pending_saves(
             let right_text = state.tabs[i]
                 .right_buffer
                 .as_ref()
-                .map(|b| extract_real_lines(b))
+                .map(extract_real_lines)
                 .unwrap_or_else(|| "\n".to_string());
             save_or_queue(
                 window,
@@ -129,9 +157,10 @@ pub fn collect_pending_saves(
 }
 
 /// Save text to path if available, otherwise queue for Save-As dialog.
+#[allow(clippy::too_many_arguments)]
 fn save_or_queue(
     window: &MainWindow,
-    queue: &mut Vec<(usize, i32, String, String)>,
+    queue: &mut Vec<PendingSave>,
     tab_idx: usize,
     pane: i32,
     path: &Option<std::path::PathBuf>,
@@ -139,9 +168,8 @@ fn save_or_queue(
     encoding: String,
     eol: &str,
 ) {
-    let text = apply_eol(&text, eol);
     if let Some(path) = path {
-        let bytes = encode_text(&text, &encoding);
+        let bytes = encode_for_save(&text, eol, &encoding, Some(path));
         if let Err(e) = fs::write(path, bytes) {
             window.set_status_text(SharedString::from(format!(
                 "Error saving {}: {}",
@@ -150,7 +178,7 @@ fn save_or_queue(
             )));
         }
     } else if !text.trim().is_empty() {
-        queue.push((tab_idx, pane, text, encoding));
+        queue.push((tab_idx, pane, apply_eol(&text, eol), encoding));
     }
 }
 
@@ -161,12 +189,12 @@ pub fn export_html_report(window: &MainWindow, state: &AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
 
@@ -210,12 +238,12 @@ pub fn export_xlsx_report(window: &MainWindow, state: &AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
 
@@ -346,12 +374,12 @@ pub fn print_diff(window: &MainWindow, state: &AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
 
@@ -395,12 +423,12 @@ pub fn export_patch(window: &MainWindow, state: &AppState) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
 
@@ -442,12 +470,12 @@ pub fn export_csv_report(window: &MainWindow, state: &AppState, use_tab: bool) {
     let left_text = tab
         .left_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let right_text = tab
         .right_buffer
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let result = compute_diff_with_options(&left_text, &right_text, &tab.diff_options);
     let sep = if use_tab { '\t' } else { ',' };
@@ -465,7 +493,7 @@ pub fn export_csv_report(window: &MainWindow, state: &AppState, use_tab: bool) {
     let content = crate::export::export_csv(&result, &left_title, &right_title, sep);
     if let Some(path) = rfd::FileDialog::new()
         .set_title("Export CSV")
-        .set_file_name(&format!("diff-report.{}", ext))
+        .set_file_name(format!("diff-report.{}", ext))
         .add_filter(ext.to_uppercase().as_str(), &[ext])
         .save_file()
     {
@@ -518,14 +546,14 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
         let text = tab
             .left_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         (text, tab.left_path.clone(), tab.left_encoding.clone())
     } else {
         let text = tab
             .right_buffer
             .as_ref()
-            .map(|b| extract_real_lines(b))
+            .map(extract_real_lines)
             .unwrap_or_else(|| "\n".to_string());
         (text, tab.right_path.clone(), tab.right_encoding.clone())
     };
@@ -555,7 +583,7 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
     } else {
         state.current_tab().right_eol_type.clone()
     };
-    let bytes = encode_text(&apply_eol(&text, &eol), &encoding);
+    let bytes = encode_for_save(&text, &eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
@@ -581,7 +609,7 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
     };
     let text = buf
         .as_ref()
-        .map(|b| extract_real_lines(b))
+        .map(extract_real_lines)
         .unwrap_or_else(|| "\n".to_string());
     let tab = state.current_tab();
     let (path, encoding) = match pane {
@@ -616,7 +644,8 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
     };
 
     // 3-way は EOL を保持していないため、保存先の既存ファイルから検出する
-    let bytes = encode_text(&apply_eol(&text, detect_eol_of_file(&path)), &encoding);
+    let eol = detect_eol_of_file(&path);
+    let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
@@ -675,6 +704,11 @@ pub(super) fn rebuild_table_csv(rows: &[TableRowData], pane: i32, delimiter: u8)
 /// Save table (CSV) file for a given pane. pane: 0=left, 2=right, 1=base.
 pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
     let tab = state.current_tab();
+    // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
+    if tab.view_mode == ViewMode::ExcelCompare {
+        window.set_status_text(SharedString::from("Excel files are read-only"));
+        return;
+    }
     let delimiter = tab.csv_delimiter;
     let text = rebuild_table_csv(&tab.table_rows, pane, delimiter);
 
@@ -716,7 +750,8 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
     };
 
     // テーブルタブは EOL を保持しないため、保存先の既存ファイルから検出する
-    let bytes = encode_text(&apply_eol(&text, detect_eol_of_file(&path)), &encoding);
+    let eol = detect_eol_of_file(&path);
+    let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
         return;
