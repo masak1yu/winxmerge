@@ -60,15 +60,15 @@
 - [ ] View → Word Diff をONにすると、変更行の中で実際に異なる単語だけが強調表示され、行全体ではなく単語単位のハイライトになる
 - [ ] View → Diff Only をONにすると、差分のない行が畳まれて非表示になり、差分のある行の前後だけが表示される
 - [ ] View → Diff Detail Pane をONにすると、現在選択中の差分の詳細（変更前後のテキストなど）を表示する専用ペインが開く
-- [ ] Merge → First Difference / Previous Difference / Next Difference / Last Difference をそれぞれクリックし、現在の差分がその通りに移動する（3件以上差分があるファイルペアで確認する）
-- [ ] Alt+↓（次）/ Alt+↑（前）/ Alt+Home（最初）/ Alt+End（最後）のキー操作でも同様に差分間を移動できる
-- [ ] ツールバーの先頭/前/次/末尾ボタン（Merge menuと同じ4操作）でも同様に移動できる
-- [ ] Merge → Copy Left to Right を実行すると、現在の差分の左側の内容が右側にコピーされ、その行が差分でなくなる
-- [ ] Merge → Copy Right to Left でも逆方向に同様の結果になる
-- [ ] ツールバーの「コピー＆次へ」ボタン（→側／←側）を押すと、コピー実行後に自動で次の差分に移動する
-- [ ] ツールバーの「全差分をコピー」ボタン（左→右、右→左それぞれ）を押すと、そのファイルペアの全差分が一括でコピーされ、以降の比較で差分が0件になる
+- [自動] Merge → First Difference / Previous Difference / Next Difference / Last Difference をそれぞれクリックし、現在の差分がその通りに移動する（3件以上差分があるファイルペアで確認する）（`e2e::two_way::merge_menu_moves_between_differences`）
+- [自動] Alt+↓（次）/ Alt+↑（前）/ Alt+Home（最初）/ Alt+End（最後）のキー操作でも同様に差分間を移動できる（`e2e::two_way::keys_move_between_differences`）
+- [自動] ツールバーの先頭/前/次/末尾ボタン（Merge menuと同じ4操作）でも同様に移動できる（`e2e::two_way::toolbar_buttons_move_between_differences`）
+- [自動] Merge → Copy Left to Right を実行すると、現在の差分の左側の内容が右側にコピーされ、その行が差分でなくなる（`e2e::two_way::merge_menu_copies_current_difference_both_ways`）
+- [自動] Merge → Copy Right to Left でも逆方向に同様の結果になる（`e2e::two_way::merge_menu_copies_current_difference_both_ways`）
+- [自動] ツールバーの「コピー＆次へ」ボタン（→側／←側）を押すと、コピー実行後に自動で次の差分に移動する（`e2e::two_way::toolbar_copy_and_next_advances_to_next_difference`）
+- [自動] ツールバーの「全差分をコピー」ボタン（左→右、右→左それぞれ）を押すと、そのファイルペアの全差分が一括でコピーされ、以降の比較で差分が0件になる（`e2e::two_way::toolbar_copy_all_leaves_no_difference`）
 - [ ] Edit → Copy All Left Text / Copy All Right Text を実行し、それぞれ左ファイル全体・右ファイル全体のテキストがクリップボードにコピーされる（別のテキストエディタに貼り付けて確認する）
-- [ ] 左ペインでテキストを選択した状態でEdit → Copy Selection →を実行すると、選択範囲だけが右ペインの対応する位置にコピーされる。← Copy Selectionでも逆方向に同様に動く
+- [ ] 左ペインでテキストを選択した状態でEdit → Copy Selection →を実行すると、選択範囲だけが右ペインの対応する位置にコピーされる。← Copy Selectionでも逆方向に同様に動く（自動化: 行番号で行を選んで → にコピー `e2e::two_way::copy_selection_copies_only_selected_lines`）
 - [ ] クリップボードに任意のテキストをコピーした状態でEdit → Use Clipboard as Left を実行すると、左ペインの内容がクリップボードの内容に置き換わり、その内容と右ファイルとの比較になる。Use Clipboard as Right でも同様
 - [ ] 拡張子が `.rs` など対応言語のファイルペアを開くと、キーワードや文字列リテラルなどがシンタックスハイライトされる。デスクトップ版でのみ有効な機能であることを確認する（WASM版では色分けされない — 16章参照）
 - [ ] 片方のファイルで数行を上下に入れ替えた（移動した）テキストペアを比較し、移動元・移動先の行が青系のハイライトで示される。フォルダ比較のリストと違い、この移動行検出はトグルできるオプションである（12章参照）
@@ -79,16 +79,16 @@
 
 ベース・左・右の3ペイン比較でコンフリクトが正しく検出され、L/R選択・自動マージ・個別保存が期待どおり動くことを確認する。
 
-- [ ] `testdata/base.txt` `testdata/left_3way.txt` `testdata/right_3way.txt` を3-way比較で開くと、ベース/左/右の3ペインが並んで表示される
-- [ ] 左右どちらか一方だけが変更した行は、コンフリクトではなく通常の差分として色分けされる
-- [ ] 左右両方が同じ内容に変更した行は、赤（コンフリクト）にならず自動的にオートマージされ、結果側にその内容が反映される
-- [ ] 左右が異なる内容に変更した行はコンフリクトとして赤でハイライトされる
-- [ ] コンフリクトブロックで「L」ボタン（ツールバー左コピー、または対応するUI操作）をクリックすると左側の内容が採用される。「R」ボタンでは右側が採用される
-- [ ] 「コピー＆次へ」に相当する操作（Use Left/Right and advance）でコンフリクトを解決すると、自動的に次のコンフリクトへ移動する
-- [ ] 「全て左を採用」「全て右を採用」に相当する一括操作を実行すると、開いている全コンフリクトが一括で解決される
-- [ ] Merge → Previous/Next Difference に相当するコンフリクト間移動（前/次のコンフリクトボタン）で、コンフリクトが複数あるファイルでコンフリクトだけを飛び移動できる
-- [ ] 任意のペイン（ベース/左/右いずれも）で直接テキストを編集できる。編集後F5でRescanすると、編集後の内容から差分が再計算される
-- [ ] 全コンフリクトを解決した後、File → Save Left / Save Middle / Save Right をそれぞれ個別に実行し、対応するファイルだけが更新される（Save Middle は3-way比較のときだけ有効になっている）
+- [ ] `testdata/base.txt` `testdata/left_3way.txt` `testdata/right_3way.txt` を3-way比較で開くと、ベース/左/右の3ペインが並んで表示される（自動化: 3ペインの内容と行数 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
+- [ ] 左右どちらか一方だけが変更した行は、コンフリクトではなく通常の差分として色分けされる（自動化: status の区別。色は未確認 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
+- [ ] 左右両方が同じ内容に変更した行は、赤（コンフリクト）にならず自動的にオートマージされ、結果側にその内容が反映される（自動化: コンフリクトにならないこと。中央への反映は `e2e::three_way::identical_changes_are_merged_into_middle` が失敗する）
+- [ ] 左右が異なる内容に変更した行はコンフリクトとして赤でハイライトされる（自動化: status の区別。色は未確認 `e2e::three_way::open_shows_three_panes_with_change_kinds`）
+- [自動] コンフリクトブロックで「L」ボタン（ツールバー左コピー、または対応するUI操作）をクリックすると左側の内容が採用される。「R」ボタンでは右側が採用される（`e2e::three_way::toolbar_left_and_right_buttons_adopt_current_conflict`）
+- [自動] 「コピー＆次へ」に相当する操作（Use Left/Right and advance）でコンフリクトを解決すると、自動的に次のコンフリクトへ移動する（`e2e::three_way::adopt_and_next_moves_to_next_conflict`）
+- [自動] 「全て左を採用」「全て右を採用」に相当する一括操作を実行すると、開いている全コンフリクトが一括で解決される（`e2e::three_way::adopt_all_can_be_undone_and_redone`）
+- [ ] Merge → Previous/Next Difference に相当するコンフリクト間移動（前/次のコンフリクトボタン）で、コンフリクトが複数あるファイルでコンフリクトだけを飛び移動できる（自動化: ツールバーでの移動 `e2e::three_way::toolbar_moves_between_conflicts`。コンフリクトだけに止まることと Merge メニューは未達）
+- [自動] 任意のペイン（ベース/左/右いずれも）で直接テキストを編集できる。編集後F5でRescanすると、編集後の内容から差分が再計算される（`e2e::three_way::f5_recompares_edits_in_any_pane`）
+- [ ] 全コンフリクトを解決した後、File → Save Left / Save Middle / Save Right をそれぞれ個別に実行し、対応するファイルだけが更新される（Save Middle は3-way比較のときだけ有効になっている）（自動化: ペインごとに編集して保存 `e2e::three_way::each_pane_saves_only_its_own_file`。メニューの有効・無効は未確認）
 - [ ] コマンドラインから `winxmerge testdata/base.txt testdata/left_3way.txt testdata/right_3way.txt` を実行すると起動直後から3-way比較が開く
 - [ ] `git mergetool`（15章のgit連携セットアップ後）でコンフリクトのあるマージを実行すると、winxmergeが3-way表示で起動し、保存して終了するとGitがマージ結果を取り込む
 
@@ -192,20 +192,20 @@ CSV/TSVのセル単位比較・編集・保存と、Excel系フォーマット�
 
 差分ペイン内でのテキスト編集がゴースト行の整合性を保ったまま行え、Rescanしても編集内容が失われないことを確認する。あわせて、Issue #63（比較時に無視した行が保存で消える）に対する v0.51 の暫定対応——行が落ちうる設定では保存そのものをブロックする——が意図どおり効いていることを確認する。
 
-- [ ] 2-way比較のいずれかのペインで行頭にカーソルを置きEnterを押すと、その位置に新しい行が挿入され、反対側のペインには整列を保つためのゴースト行が自動的に追加される
-- [ ] ゴースト行に対して直接テキストを入力すると、そのゴースト行は通常の行として扱われるようになる（is_ghostがfalseになり、以後の保存対象に含まれる）
-- [ ] 行頭にカーソルがある空行でBackspaceを押すと、その空行が削除される
-- [ ] Arrow Up / Down でペイン内の行間をカーソル移動できる
-- [ ] 実在するファイルの内容と異なるファイル（外部で書き換えた）を、未保存の編集がある状態のタブで開いたままにしておく。**期待結果: 自動再スキャンはファイルの再読み込みをスキップし、編集内容を上書きしない**
-- [ ] 上記と同じ状態でF5を手動で押すと、現在エディタに表示されている（未保存の）編集内容から差分が再計算される（ディスク上のファイルではなく、画面上の内容が基準になる）
-- [ ] 1行しか残っていない状態のペインで、その最後の行を削除する操作を行う。**期待結果: 削除は無効化され、そのペインが編集不能な空の状態にならない**
-- [ ] Cmd/Ctrl+Zで直前の編集を取り消し、Cmd/Ctrl+Shift+Zでやり直せる。取り消し・やり直しを連続で複数回実行しても内容が破綻しない
+- [ ] 2-way比較のいずれかのペインで行頭にカーソルを置きEnterを押すと、その位置に新しい行が挿入され、反対側のペインには整列を保つためのゴースト行が自動的に追加される（自動化: 行の途中の Enter による分割 `e2e::edit::enter_in_middle_splits_line_and_adds_ghost`）
+- [自動] ゴースト行に対して直接テキストを入力すると、そのゴースト行は通常の行として扱われるようになる（is_ghostがfalseになり、以後の保存対象に含まれる）（`e2e::edit::typing_into_ghost_row_makes_it_a_saved_line`）
+- [自動] 行頭にカーソルがある空行でBackspaceを押すと、その空行が削除される（`e2e::edit::backspace_on_empty_line_removes_it`）
+- [自動] Arrow Up / Down でペイン内の行間をカーソル移動できる（`e2e::edit::up_and_down_move_the_cursor_between_lines`）
+- [自動] 実在するファイルの内容と異なるファイル（外部で書き換えた）を、未保存の編集がある状態のタブで開いたままにしておく。**期待結果: 自動再スキャンはファイルの再読み込みをスキップし、編集内容を上書きしない**（`e2e::edit::auto_rescan_does_not_overwrite_unsaved_edits`）
+- [自動] 上記と同じ状態でF5を手動で押すと、現在エディタに表示されている（未保存の）編集内容から差分が再計算される（ディスク上のファイルではなく、画面上の内容が基準になる）（`e2e::edit::f5_recompares_unsaved_edits_instead_of_reloading`）
+- [自動] 1行しか残っていない状態のペインで、その最後の行を削除する操作を行う。**期待結果: 削除は無効化され、そのペインが編集不能な空の状態にならない**（`e2e::edit::last_line_cannot_be_deleted`）
+- [自動] Cmd/Ctrl+Zで直前の編集を取り消し、Cmd/Ctrl+Shift+Zでやり直せる。取り消し・やり直しを連続で複数回実行しても内容が破綻しない（`e2e::edit::repeated_undo_and_redo_restore_each_step`）
 - [ ] File → New(N) → Text で作った空の2-way文書に数行入力し、Save Asで保存すると、新規作成した内容がそのままファイルに書き出される
-- [ ] Edit → Options... → Filters で「空行を無視」をONにする。行数の異なる空行を含む2つのテキストファイル（例: 左に空行が1行多い `testdata/left.txt` の複製を作り空行を足したもの）を開いて2-way比較し、Cmd/Ctrl+Sで左ファイルを保存しようとする。**期待結果: 保存は実行されず、ステータスバーに `Save blocked: turn off "Ignore blank lines" and clear line filters first ...(#63)` が表示される。** 保存しようとしたファイルをテキストエディタで開き、ディスク上の内容が一切変わっていない（無視された空行がそのまま残っている）ことと、未保存マークが消えていないことを確認する
-- [ ] 行フィルタ（Options → Filters の行フィルタ欄）に何か入力した状態でも、同じくCmd/Ctrl+Sでの保存がブロックされ、同じメッセージが出ることを確認する
-- [ ] 続けて「空行を無視」をOFFに戻し行フィルタ欄も空にしてから、もう一度Cmd/Ctrl+Sを押す。**期待結果: 今度は保存が通り、空行を含む元の内容がそのまま書き出される**（ブロックはトグルを戻せば解除される可逆な仕組みであることの確認）
-- [ ] 「空行を無視」をONにしたまま未保存の編集があるタブを開き、アプリを終了する。**期待結果: そのタブは保存されずに終了し、未保存の編集は失われるが、ディスク上の元ファイルからは行が消えていない。** 終了前にステータスバーへ `Save blocked for "<タブ名>": ...` が表示される。これは #63 の暫定対応が意図的に選んだトレードオフ（アプリ内に閉じる損失を許容し、ディスク上のファイル破壊を防ぐ）であり、v0.52 の根本修正で解消される
-- [ ] 上記と同じ「空行を無視」設定のまま、`testdata/base.txt` / `testdata/left_3way.txt` / `testdata/right_3way.txt` で3-way比較を開く。**期待結果: 「空行を無視」の設定は3-way比較には一切反映されず、空行を含めた通常の差分・コンフリクト判定になる**（2-wayの設定値を共有するUIのチェック状態がONのままでも、3-wayの比較結果には影響しない）
+- [ ] Edit → Options... → Filters で「空行を無視」をONにする。行数の異なる空行を含む2つのテキストファイル（例: 左に空行が1行多い `testdata/left.txt` の複製を作り空行を足したもの）を開いて2-way比較し、Cmd/Ctrl+Sで左ファイルを保存しようとする。**期待結果: 保存は実行されず、ステータスバーに `Save blocked: turn off "Ignore blank lines" and clear line filters first ...(#63)` が表示される。** 保存しようとしたファイルをテキストエディタで開き、ディスク上の内容が一切変わっていない（無視された空行がそのまま残っている）ことと、未保存マークが消えていないことを確認する（記述が古い: 保存は止めず、空行を残して書き出す。自動化 `e2e::edit::saving_keeps_lines_excluded_from_comparison`）
+- [ ] 行フィルタ（Options → Filters の行フィルタ欄）に何か入力した状態でも、同じくCmd/Ctrl+Sでの保存がブロックされ、同じメッセージが出ることを確認する（記述が古い: 同上）
+- [ ] 続けて「空行を無視」をOFFに戻し行フィルタ欄も空にしてから、もう一度Cmd/Ctrl+Sを押す。**期待結果: 今度は保存が通り、空行を含む元の内容がそのまま書き出される**（ブロックはトグルを戻せば解除される可逆な仕組みであることの確認）（記述が古い: 保存ブロックは無くなった）
+- [ ] 「空行を無視」をONにしたまま未保存の編集があるタブを開き、アプリを終了する。**期待結果: そのタブは保存されずに終了し、未保存の編集は失われるが、ディスク上の元ファイルからは行が消えていない。** 終了前にステータスバーへ `Save blocked for "<タブ名>": ...` が表示される。これは #63 の暫定対応が意図的に選んだトレードオフ（アプリ内に閉じる損失を許容し、ディスク上のファイル破壊を防ぐ）であり、v0.52 の根本修正で解消される（記述が古い: 保存ブロックは無くなった）
+- [自動] 上記と同じ「空行を無視」設定のまま、`testdata/base.txt` / `testdata/left_3way.txt` / `testdata/right_3way.txt` で3-way比較を開く。**期待結果: 「空行を無視」の設定は3-way比較には一切反映されず、空行を含めた通常の差分・コンフリクト判定になる**（2-wayの設定値を共有するUIのチェック状態がONのままでも、3-wayの比較結果には影響しない）（`e2e::edit::three_way_ignores_the_ignore_blank_lines_option`）
 
 ---
 

@@ -174,6 +174,61 @@ impl App {
     pub fn file(&self, name: &str) -> String {
         std::fs::read_to_string(self.dir.join(name)).unwrap()
     }
+
+    /// 外部のエディタが書き換えたことにする。
+    pub fn write_file(&self, name: &str, content: &str) {
+        std::fs::write(self.dir.join(name), content).unwrap();
+    }
+
+    /// ペインの行の編集欄を、画面の上から順に返す。
+    pub fn rows(&self, pane: Pane) -> Vec<ElementHandle> {
+        let three_way = self.tab(|t| t.middle_buffer.is_some());
+        let (id, panes) = if three_way {
+            ("ThreeWayLineRow::ti", 3.0)
+        } else {
+            ("DiffLineRow::ti", 2.0)
+        };
+        let width = self.window.window().size().to_logical(1.0).width;
+        let index = match pane {
+            Pane::Left => 0.0,
+            Pane::Base => 1.0,
+            Pane::Right => panes - 1.0,
+        };
+        let mut rows: Vec<_> = ElementQuery::from_root(&self.window)
+            .match_id(id)
+            .find_all()
+            .into_iter()
+            .filter(|e| (e.absolute_position().x / (width / panes)).floor() == index)
+            .collect();
+        rows.sort_by(|a, b| a.absolute_position().y.total_cmp(&b.absolute_position().y));
+        rows
+    }
+
+    /// 画面の `row` 行目（0 始まり、ゴースト行も数える）を押す。空の行を選ぶときに使う。
+    pub fn click_row(&self, pane: Pane, row: usize) {
+        self.click(&self.rows(pane)[row]);
+    }
+
+    /// 要素 id（`コンポーネント名::id`）で指定した要素を押す。
+    pub fn click_id(&self, id: &str) {
+        let element = ElementQuery::from_root(&self.window)
+            .match_id(id)
+            .find_all()
+            .into_iter()
+            .find(|e| e.size().height > 0.0)
+            .unwrap_or_else(|| panic!("要素「{id}」が見つからない"));
+        self.click(&element);
+    }
+
+    /// カーソルを行末へ送る。macOS の Slint は End キーが効かないので矢印で送る。
+    pub fn cursor_to_end(&self) {
+        (0..40).for_each(|_| self.press(&[], Key::RightArrow));
+    }
+
+    /// カーソルを行頭へ送る。
+    pub fn cursor_to_start(&self) {
+        (0..40).for_each(|_| self.press(&[], Key::LeftArrow));
+    }
 }
 
 impl Drop for App {
