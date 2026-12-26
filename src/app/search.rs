@@ -360,6 +360,7 @@ pub fn navigate_search(window: &MainWindow, state: &mut AppState, forward: bool)
 
     tab.current_search_match = new_index;
     let total = tab.search_matches.len();
+    window.invoke_scroll_diff_to_row(tab.search_matches[new_index as usize] as i32);
     window.set_status_text(SharedString::from(format!(
         "Match {} of {}",
         new_index + 1,

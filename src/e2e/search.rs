@@ -77,7 +77,6 @@ fn search_shows_the_count_and_moves_between_matches() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 次へ・前へはステータス表示だけで、マッチした行へスクロールしない"]
 fn next_match_scrolls_to_the_match() {
     // What: 画面の外にあるマッチへ「次へ」で移動すると、その行が見える。
     let text: String = (0..300)
@@ -156,8 +155,6 @@ fn goto_dialog_moves_to_a_line_and_to_a_difference() {
     assert!(!app.window.get_show_goto_dialog());
     assert_eq!(app.status(), "Line 3");
 
-    // 閉じた後はフォーカスが無いので、行を押して戻す（下の ignore のテストを参照）
-    app.click_line(Pane::Left, "a");
     app.window.invoke_first_diff();
     app.press(CTRL, 'g');
     app.click_label("Difference");
@@ -168,7 +165,6 @@ fn goto_dialog_moves_to_a_line_and_to_a_difference() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 移動ダイアログを閉じるとフォーカスが失われ、ショートカットが効かない"]
 fn shortcuts_work_after_the_goto_dialog_closes() {
     // What: 移動ダイアログで移動した後も、Ctrl+G でもう一度開ける。
     let app = open_three_kinds("search-goto-focus");
@@ -181,7 +177,6 @@ fn shortcuts_work_after_the_goto_dialog_closes() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 検索欄にフォーカスがあるまま閉じるとフォーカスが失われ、ショートカットが効かない"]
 fn shortcuts_work_after_the_search_bar_closes() {
     // What: 検索欄に打った後 Ctrl+F で閉じても、もう一度 Ctrl+F で開ける。
     let app = open("search-bar-focus", "a\n", "a\n");

@@ -617,8 +617,14 @@ export component MainWindow inherits Window {
         } else {
             root.goto-line(root.goto-line-input.to-float());
         }
+        root.close-goto();
+    }
+
+    // 入力欄が消えるとフォーカスの行き先が無くなり、ショートカットが効かなくなるので戻す
+    function close-goto() {
         root.show-goto-dialog = false;
         root.goto-line-input = "";
+        shortcuts.focus();
     }
 
     // Helper: check unsaved before action
@@ -911,6 +917,7 @@ export component MainWindow inherits Window {
                 }
                 if event.text == "f" {
                     root.show-search = !root.show-search;
+                    if !root.show-search { shortcuts.focus(); }
                     return accept;
                 }
                 if event.text == "t" {
@@ -1233,6 +1240,7 @@ export component MainWindow inherits Window {
                             root.show-search = false;
                             root.search-query = "";
                             root.search("");
+                            shortcuts.focus();
                         }
                     }
                 }
@@ -2347,7 +2355,7 @@ export component MainWindow inherits Window {
         background: #00000080;
 
         TouchArea {
-            clicked => { root.show-goto-dialog = false; }
+            clicked => { root.close-goto(); }
         }
 
         Rectangle {
