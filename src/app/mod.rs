@@ -352,3 +352,6 @@ pub use tab::*;
 pub use table::*;
 pub use text_edit::*;
 pub use three_way::*;
+
+#[cfg(test)]
+mod save_tests;

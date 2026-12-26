@@ -470,6 +470,9 @@ fn main() {
             let vm = s.current_tab().view_mode;
             if vm.is_table_mode() {
                 save_table_file(&window, &mut s, 0);
+                if vm == ViewMode::CsvThreeWay {
+                    save_table_file(&window, &mut s, 1);
+                }
                 save_table_file(&window, &mut s, 2);
             } else if vm == ViewMode::ThreeWayText {
                 save_three_way_pane(&window, &mut s, 0);
@@ -903,7 +906,12 @@ fn main() {
         let state = state.clone();
         window.on_save_base(move || {
             let window = window_weak.unwrap();
-            save_three_way_pane(&window, &mut state.borrow_mut(), 1);
+            let mut s = state.borrow_mut();
+            if s.current_tab().view_mode.is_table_mode() {
+                save_table_file(&window, &mut s, 1);
+            } else {
+                save_three_way_pane(&window, &mut s, 1);
+            }
         });
     }
 

@@ -34,7 +34,7 @@ pub fn collect_pending_saves(
                 .unwrap_or_else(|| "\n".to_string());
             let left_enc = state.tabs[i].left_encoding.clone();
             let right_enc = state.tabs[i].right_encoding.clone();
-            let base_enc = "UTF-8".to_string();
+            let base_enc = state.tabs[i].base_encoding.clone();
 
             save_or_queue(
                 window,
@@ -80,6 +80,34 @@ pub fn collect_pending_saves(
                 && state.tabs[i].base_path.is_some()
                 && state.tabs[i].right_path.is_some()
             {
+                state.tabs[i].has_unsaved_changes = false;
+            }
+        } else if state.tabs[i].view_mode.is_table_mode() {
+            // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
+            if state.tabs[i].view_mode == ViewMode::ExcelCompare {
+                continue;
+            }
+            let tab = &state.tabs[i];
+            // (キューのペイン番号, rebuild_table_csv のペイン番号, パス, 文字コード)
+            let mut panes = vec![(0, 0, &tab.left_path, &tab.left_encoding)];
+            if tab.view_mode == ViewMode::CsvThreeWay {
+                panes.push((2, 1, &tab.base_path, &tab.base_encoding));
+            }
+            panes.push((1, 2, &tab.right_path, &tab.right_encoding));
+            let all_have_paths = panes.iter().all(|(_, _, path, _)| path.is_some());
+            for (queue_pane, table_pane, path, encoding) in panes {
+                save_or_queue(
+                    window,
+                    &mut queue,
+                    i,
+                    queue_pane,
+                    path,
+                    rebuild_table_csv(&tab.table_rows, table_pane, tab.csv_delimiter),
+                    encoding.clone(),
+                    path.as_deref().map_or("", detect_eol_of_file),
+                );
+            }
+            if all_have_paths {
                 state.tabs[i].has_unsaved_changes = false;
             }
         } else {
@@ -675,6 +703,11 @@ pub(super) fn rebuild_table_csv(rows: &[TableRowData], pane: i32, delimiter: u8)
 /// Save table (CSV) file for a given pane. pane: 0=left, 2=right, 1=base.
 pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
     let tab = state.current_tab();
+    // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
+    if tab.view_mode == ViewMode::ExcelCompare {
+        window.set_status_text(SharedString::from("Excel files are read-only"));
+        return;
+    }
     let delimiter = tab.csv_delimiter;
     let text = rebuild_table_csv(&tab.table_rows, pane, delimiter);
 

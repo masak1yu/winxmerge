@@ -85,3 +85,6 @@ version = "0.52.0"
 copyright = "WinXMerge contributors"
 category = "Developer Tool"
 short_description = "Cross-platform file diff and merge tool"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+i-slint-backend-testing = "=1.15.1"
