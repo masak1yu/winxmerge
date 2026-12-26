@@ -77,7 +77,6 @@ fn backspace_on_empty_line_removes_it() {
 }
 
 #[test]
-#[ignore = "製品の不具合: Backspace で行を消した後、カーソルが前の行の末尾でなく行頭に来る"]
 fn backspace_leaves_cursor_at_end_of_previous_line() {
     // What: 空行を Backspace で消すと、カーソルは前の行の末尾へ移る。
     let text = "a\n\nb\n";

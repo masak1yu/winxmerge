@@ -10,6 +10,10 @@ pub fn select_diff(window: &MainWindow, state: &mut AppState, diff_index: i32) {
 
 pub fn navigate_diff(window: &MainWindow, state: &mut AppState, forward: bool) {
     let tab = state.current_tab();
+    if tab.view_mode == ViewMode::ThreeWayText {
+        navigate_conflict(window, state, forward);
+        return;
+    }
     if tab.diff_positions.is_empty() {
         return;
     }

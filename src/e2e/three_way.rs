@@ -134,7 +134,6 @@ fn next_conflict_skips_non_conflict_differences() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 3-way では F8・Alt+↓・Next Difference が何もしない"]
 fn keys_move_between_conflicts() {
     // What: 3-way でも F8 で次のコンフリクトへ移る。
     let app = open("3way-f8");
@@ -190,7 +189,7 @@ fn each_pane_saves_only_its_own_file() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 1 ペインを保存すると他ペインの未保存の印も消え、確認なしで終了できる"]
+#[ignore = "#102 で直す"]
 fn saving_one_pane_keeps_other_panes_unsaved() {
     // What: 中央と右が未保存のとき、中央を保存した後も右を保存できる。
     let app = open("3way-save-rest");
