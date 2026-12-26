@@ -336,7 +336,7 @@ export component TableGridView inherits Rectangle {
                                       : cell.status == 5 ? ThemeColors.conflict-bg
                                       : Palette.background;
 
-                            TextInput {
+                            left-cell := TextInput {
                                 text: cell.text;
                                 font-size: 11px;
                                 font-family: "monospace";
@@ -470,7 +470,7 @@ export component TableGridView inherits Rectangle {
                                       : cell.status == 5 ? ThemeColors.conflict-bg
                                       : Palette.background;
 
-                            TextInput {
+                            base-cell := TextInput {
                                 text: cell.text;
                                 font-size: 11px;
                                 font-family: "monospace";
@@ -603,7 +603,7 @@ export component TableGridView inherits Rectangle {
                                       : cell.status == 5 ? ThemeColors.conflict-bg
                                       : Palette.background;
 
-                            TextInput {
+                            right-cell := TextInput {
                                 text: cell.text;
                                 font-size: 11px;
                                 font-family: "monospace";

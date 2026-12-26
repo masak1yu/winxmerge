@@ -60,12 +60,11 @@ component DiffLineRow inherits Rectangle {
     // For rows that exist when edit-focus-row changes
     changed force-focus => {
         if self.force-focus {
-            if root.focus-at-end {
-                // Force cursor to end by toggling text, which resets cursor position to end
-                ti.text = ti.text + " ";
-                ti.text = root.text;
-            }
             ti.focus();
+            if root.focus-at-end {
+                // 範囲外の位置は行末に丸められる
+                ti.set-selection-offsets(1000000, 1000000);
+            }
             root.focus-applied();
         }
     }

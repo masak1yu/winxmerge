@@ -7,6 +7,8 @@ mod cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod csv;
 mod diff;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod e2e;
 #[cfg(not(target_arch = "wasm32"))]
 mod encoding;
 #[cfg(not(target_arch = "wasm32"))]
@@ -109,6 +111,44 @@ fn main() {
     let window = MainWindow::new().unwrap();
     #[cfg(target_os = "macos")]
     install_quit_guard(&window);
+
+    // Server mode (--server) or no-args launch: start IPC listener (Unix only)
+    #[cfg(unix)]
+    let (ipc_tx, ipc_rx) = std::sync::mpsc::channel::<IpcMessage>();
+    #[cfg(unix)]
+    ipc::start_listener(ipc_tx);
+
+    let (_state, cli_exit_code) = setup_app(
+        &window,
+        &cli,
+        &positional,
+        #[cfg(unix)]
+        Some(ipc_rx),
+    );
+
+    window.run().unwrap();
+    #[cfg(unix)]
+    ipc::cleanup();
+    if cli.enable_exit_code {
+        std::process::exit(cli_exit_code.get());
+    }
+}
+
+/// IPC で届く (元のパス, 一時コピーのパス) の組
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+type IpcMessage = Vec<(String, String)>;
+
+/// 設定と CLI の指定を反映し、画面のすべての操作を `state` につなぐ。
+///
+/// `ipc_rx` が None なら、他プロセスや Finder からの要求を受け取らない。
+/// テストが、起動中のアプリ宛ての要求を横取りしないようにするため。
+#[cfg(not(target_arch = "wasm32"))]
+fn setup_app(
+    window: &MainWindow,
+    cli: &cli::CliArgs,
+    positional: &[String],
+    #[cfg(unix)] ipc_rx: Option<std::sync::mpsc::Receiver<IpcMessage>>,
+) -> (Rc<RefCell<AppState>>, Rc<Cell<i32>>) {
     let state = Rc::new(RefCell::new(AppState::new()));
     let settings = Rc::new(RefCell::new(settings::AppSettings::load()));
     // browse_ctx: tracks which Browse action is pending when path picker dialog is shown
@@ -215,10 +255,10 @@ fn main() {
     }
 
     // Load recent entries into UI
-    sync_recent_entries(&window, &settings.borrow());
+    sync_recent_entries(window, &settings.borrow());
 
     // Initialize tab list
-    app::sync_tab_list(&window, &state.borrow());
+    app::sync_tab_list(window, &state.borrow());
 
     // Apply CLI compare options to the initial tab, overriding the saved settings
     {
@@ -296,12 +336,6 @@ fn main() {
         cli_startup_done.set(true);
     }
 
-    // Server mode (--server) or no-args launch: start IPC listener (Unix only)
-    #[cfg(unix)]
-    let (ipc_tx, ipc_rx) = std::sync::mpsc::channel::<Vec<(String, String)>>();
-    #[cfg(unix)]
-    ipc::start_listener(ipc_tx);
-
     // Handle positional arguments (direct launch without IPC):
     //   winxmerge <left> <right>           — 2-way diff
     //   winxmerge <base> <left> <right>    — 3-way merge
@@ -310,33 +344,33 @@ fn main() {
         // 3-way merge
         let mut s = state.borrow_mut();
         start_three_way_compare(
-            &window,
+            window,
             &mut s,
             &positional[0],
             &positional[1],
             &positional[2],
         );
-        app::sync_tab_list(&window, &s);
+        app::sync_tab_list(window, &s);
     } else if positional.len() >= 2 {
         // 2-way diff (folder compare when both paths are directories)
         let is_folder = std::path::Path::new(&positional[0]).is_dir()
             && std::path::Path::new(&positional[1]).is_dir();
         let mut s = state.borrow_mut();
         start_compare(
-            &window,
+            window,
             &mut s,
             &positional[0],
             &positional[1],
             is_folder,
             cli.force_hex,
         );
-        app::sync_tab_list(&window, &s);
+        app::sync_tab_list(window, &s);
     } else if positional.len() == 1 && cli::is_project_path(&positional[0]) {
         // Project file: the only way to reopen a saved comparison, since sessions
         // are never restored across launches (see cli.rs USAGE / is_project_path).
         let mut s = state.borrow_mut();
-        open_project(&window, &mut s, std::path::Path::new(&positional[0]));
-        app::sync_tab_list(&window, &s);
+        open_project(window, &mut s, std::path::Path::new(&positional[0]));
+        app::sync_tab_list(window, &s);
     } else {
         // No CLI args / --server: start with blank screen, wait for IPC
     }
@@ -407,23 +441,28 @@ fn main() {
             {
                 let mut s = state.borrow_mut();
                 let vm = s.current_tab().view_mode;
+                let mut saved = true;
                 if left_choice == 0 {
                     if vm.is_table_mode() {
-                        save_table_file(&window, &mut s, 0);
+                        saved &= save_table_file(&window, &mut s, 0);
                     } else if vm == ViewMode::ThreeWayText {
-                        save_three_way_pane(&window, &mut s, 0);
+                        saved &= save_three_way_pane(&window, &mut s, 0);
                     } else {
-                        save_file(&window, &mut s, true);
+                        saved &= save_file(&window, &mut s, true);
                     }
                 }
                 if right_choice == 0 {
                     if vm.is_table_mode() {
-                        save_table_file(&window, &mut s, 2);
+                        saved &= save_table_file(&window, &mut s, 2);
                     } else if vm == ViewMode::ThreeWayText {
-                        save_three_way_pane(&window, &mut s, 2);
+                        saved &= save_three_way_pane(&window, &mut s, 2);
                     } else {
-                        save_file(&window, &mut s, false);
+                        saved &= save_file(&window, &mut s, false);
                     }
+                }
+                // 保存できなかった編集を捨てて先へ進まない
+                if !saved {
+                    return;
                 }
             }
             let ww = window.as_weak();
@@ -468,19 +507,26 @@ fn main() {
             let prev_active = s.active_tab;
             s.active_tab = idx as usize;
             let vm = s.current_tab().view_mode;
+            let mut saved = true;
             if vm.is_table_mode() {
-                save_table_file(&window, &mut s, 0);
+                saved &= save_table_file(&window, &mut s, 0);
                 if vm == ViewMode::CsvThreeWay {
-                    save_table_file(&window, &mut s, 1);
+                    saved &= save_table_file(&window, &mut s, 1);
                 }
-                save_table_file(&window, &mut s, 2);
+                saved &= save_table_file(&window, &mut s, 2);
             } else if vm == ViewMode::ThreeWayText {
-                save_three_way_pane(&window, &mut s, 0);
-                save_three_way_pane(&window, &mut s, 1);
-                save_three_way_pane(&window, &mut s, 2);
+                saved &= save_three_way_pane(&window, &mut s, 0);
+                saved &= save_three_way_pane(&window, &mut s, 1);
+                saved &= save_three_way_pane(&window, &mut s, 2);
             } else {
-                save_file(&window, &mut s, true);
-                save_file(&window, &mut s, false);
+                saved &= save_file(&window, &mut s, true);
+                saved &= save_file(&window, &mut s, false);
+            }
+            if !saved {
+                // 保存できなかった編集があるので、閉じずにそのタブを見せる
+                s.active_tab = prev_active;
+                switch_tab(&window, &mut s, idx);
+                return;
             }
             if let Some(tab) = s.tabs.get_mut(idx as usize) {
                 tab.has_unsaved_changes = false;
@@ -1926,7 +1972,7 @@ fn main() {
 
                     // IPC: accumulate file pairs, then flush as virtual folder or single diff
                     #[cfg(unix)]
-                    {
+                    if let Some(ipc_rx) = &ipc_rx {
                         // Check for Finder Sync extension requests (shared file)
                         if let Some(finder_paths) = ipc::check_finder_request() {
                             let mut s = state.borrow_mut();
@@ -2502,6 +2548,15 @@ fn main() {
         window.on_quit_save_all(move || {
             let window = window_weak.unwrap();
             let queue = collect_pending_saves(&window, &mut state.borrow_mut());
+            // パスがあるのに未保存のまま残ったタブは、書き込みに失敗している。終了すると失われる
+            let failed =
+                state.borrow().tabs.iter().enumerate().any(|(i, t)| {
+                    t.has_unsaved_changes && !queue.iter().any(|(tab, ..)| *tab == i)
+                });
+            if failed {
+                window.set_show_quit_confirm(false);
+                return;
+            }
             *pending_saves.borrow_mut() = queue;
             advance();
         });
@@ -2614,12 +2669,7 @@ fn main() {
         });
     }
 
-    window.run().unwrap();
-    #[cfg(unix)]
-    ipc::cleanup();
-    if cli.enable_exit_code {
-        std::process::exit(cli_exit_code.get());
-    }
+    (state, cli_exit_code)
 }
 
 /// App menu Quit and Cmd+Q send `terminate:` to NSApp, which never reaches winit's

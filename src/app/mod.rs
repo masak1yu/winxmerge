@@ -107,12 +107,10 @@ pub(crate) struct TextSnapshot {
     pub(crate) middle_text: Option<String>,
 }
 
-/// Snapshot for table undo/redo (stores cell texts as grids)
+/// 表の Undo/Redo の記録。差分の色も戻せるよう、行を丸ごと持つ
 #[derive(Clone)]
 pub(crate) struct TableSnapshot {
-    pub(crate) left_grid: Vec<Vec<String>>,
-    pub(crate) right_grid: Vec<Vec<String>>,
-    pub(crate) base_grid: Vec<Vec<String>>,
+    pub rows: Vec<TableRowData>,
 }
 
 /// Cached table data for a single Excel sheet (for fast sheet switching)

@@ -80,7 +80,7 @@ pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<P
                 && state.tabs[i].base_path.is_some()
                 && state.tabs[i].right_path.is_some()
             {
-                state.tabs[i].has_unsaved_changes = false;
+                state.tabs[i].has_unsaved_changes = has_unsaved_pane(&state.tabs[i]);
             }
         } else if state.tabs[i].view_mode.is_table_mode() {
             // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
@@ -113,7 +113,7 @@ pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<P
                 );
             }
             if all_have_paths {
-                state.tabs[i].has_unsaved_changes = false;
+                state.tabs[i].has_unsaved_changes = has_unsaved_pane(&state.tabs[i]);
             }
         } else {
             // 2-way tab: extract text from PaneBuffers (authoritative source)
@@ -153,7 +153,7 @@ pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<P
             );
 
             if state.tabs[i].left_path.is_some() && state.tabs[i].right_path.is_some() {
-                state.tabs[i].has_unsaved_changes = false;
+                state.tabs[i].has_unsaved_changes = has_unsaved_pane(&state.tabs[i]);
             }
         }
     }
@@ -544,7 +544,59 @@ pub fn export_folder_html_report(window: &MainWindow, state: &AppState) {
     }
 }
 
-pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
+/// 保存した後、まだ保存していないペインが残っているかを調べて未保存の印を付け直す。
+///
+/// 印を無条件に消すと、他のペインの編集が確認なしに失われる (#102)。
+fn refresh_unsaved(window: &MainWindow, state: &mut AppState) {
+    let unsaved = has_unsaved_pane(state.current_tab());
+    state.current_tab_mut().has_unsaved_changes = unsaved;
+    window.set_has_unsaved_changes(unsaved);
+    sync_tab_list(window, state);
+}
+
+/// 画面の内容が保存先のファイルと違うペインがあるか。
+///
+/// ファイルと比べるのは、編集のたびにペインごとの印を付ける方式だと、付け忘れが
+/// そのままデータの消失になるため。読めないファイルは未保存とみなす。
+fn has_unsaved_pane(tab: &TabState) -> bool {
+    let read = |path: &std::path::Path| fs::read(path).ok().map(|b| decode_text_file(&b).0);
+
+    if tab.view_mode.is_table_mode() {
+        let mut panes = vec![(0, &tab.left_path), (2, &tab.right_path)];
+        if tab.view_mode == ViewMode::CsvThreeWay {
+            panes.push((1, &tab.base_path));
+        }
+        return tab.view_mode != ViewMode::ExcelCompare
+            && panes.into_iter().any(|(pane, path)| {
+                let delimiter = tab.csv_delimiters[pane as usize];
+                let text = table_csv_for_save(&tab.table_rows, pane, delimiter, path.as_deref());
+                let grid = |t: &str| crate::csv::parse_csv(t, delimiter);
+                match path {
+                    // 引用符の付け方の違いは編集ではないので、セルの値で比べる
+                    Some(p) => read(p).is_none_or(|file| grid(&file) != grid(&text)),
+                    None => grid(&text).iter().flatten().any(|c| !c.is_empty()),
+                }
+            });
+    }
+
+    [
+        (&tab.left_buffer, &tab.left_path),
+        (&tab.middle_buffer, &tab.base_path),
+        (&tab.right_buffer, &tab.right_path),
+    ]
+    .into_iter()
+    .filter_map(|(buffer, path)| Some((extract_real_lines(buffer.as_ref()?), path)))
+    .any(|(text, path)| match path {
+        // 末尾の改行の有無は保存時に揃うだけなので、行の並びで比べる
+        Some(p) => read(p).is_none_or(|file| {
+            let same = file.lines().eq(text.lines()) || (file.is_empty() && text == "\n");
+            !same
+        }),
+        None => !text.trim().is_empty(),
+    })
+}
+
+pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) -> bool {
     let tab = state.current_tab();
 
     let (text, path, encoding) = if save_left {
@@ -579,7 +631,7 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
                 sync_tab_list(window, state);
                 p
             }
-            None => return,
+            None => return false,
         }
     };
 
@@ -591,10 +643,9 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
     let bytes = encode_for_save(&text, &eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
-        return;
+        return false;
     }
-    state.current_tab_mut().has_unsaved_changes = false;
-    window.set_has_unsaved_changes(false);
+    refresh_unsaved(window, state);
     let side = if save_left { "Left" } else { "Right" };
     window.set_status_text(SharedString::from(format!(
         "{} file saved: {} ({})",
@@ -602,10 +653,11 @@ pub fn save_file(window: &MainWindow, state: &mut AppState, save_left: bool) {
         path.to_string_lossy(),
         encoding
     )));
+    true
 }
 
 /// Save a pane of 3-way diff.  pane: 0=left, 1=base(middle), 2=right.
-pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32) {
+pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32) -> bool {
     let tab = state.current_tab();
     let buf = match pane {
         0 => &tab.left_buffer,
@@ -644,7 +696,7 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
                 sync_tab_list(window, state);
                 p
             }
-            None => return,
+            None => return false,
         }
     };
 
@@ -653,10 +705,9 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
     let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
-        return;
+        return false;
     }
-    state.current_tab_mut().has_unsaved_changes = false;
-    window.set_has_unsaved_changes(false);
+    refresh_unsaved(window, state);
     let side = match pane {
         0 => "Left",
         1 => "Middle",
@@ -668,6 +719,7 @@ pub fn save_three_way_pane(window: &MainWindow, state: &mut AppState, pane: i32)
         path.to_string_lossy(),
         encoding
     )));
+    true
 }
 
 /// 保存用の CSV テキストを作る。比較のために足した空の行と列は書き出さない (#100)。
@@ -740,12 +792,12 @@ fn join_csv(rows: &[Vec<String>], delimiter: u8) -> String {
 }
 
 /// Save table (CSV) file for a given pane. pane: 0=left, 2=right, 1=base.
-pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
+pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) -> bool {
     let tab = state.current_tab();
     // Excel は読み取り専用。CSV テキストを書くとブックが壊れる
     if tab.view_mode == ViewMode::ExcelCompare {
         window.set_status_text(SharedString::from("Excel files are read-only"));
-        return;
+        return true;
     }
     let delimiter = tab.csv_delimiters[pane as usize];
     let (path, encoding) = match pane {
@@ -783,7 +835,7 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
                 sync_tab_list(window, state);
                 p
             }
-            None => return,
+            None => return false,
         }
     };
 
@@ -792,10 +844,9 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
     let bytes = encode_for_save(&text, eol, &encoding, Some(&path));
     if let Err(e) = fs::write(&path, &bytes) {
         window.set_status_text(SharedString::from(format!("Error saving: {}", e)));
-        return;
+        return false;
     }
-    state.current_tab_mut().has_unsaved_changes = false;
-    window.set_has_unsaved_changes(false);
+    refresh_unsaved(window, state);
     let side = match pane {
         0 => "Left",
         1 => "Middle",
@@ -807,4 +858,5 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
         path.to_string_lossy(),
         encoding
     )));
+    true
 }

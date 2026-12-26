@@ -82,39 +82,39 @@ pub(super) fn update_table_detail_pane(window: &MainWindow, state: &AppState, ro
 
 // --- Table cell editing ---
 
-/// Extract cell texts from table_rows into a Vec<Vec<String>> grid.
-fn extract_table_grid(rows: &[TableRowData], pane: i32) -> Vec<Vec<String>> {
+/// 表の行を、セルのモデルも含めて複製する。
+///
+/// `clone()` だけではモデルが共有され、後の編集が記録にも入ってしまう。
+fn deep_clone_rows(rows: &[TableRowData]) -> Vec<TableRowData> {
+    let cells = |m: &ModelRc<TableCellData>| {
+        ModelRc::new(VecModel::from(m.iter().collect::<Vec<TableCellData>>()))
+    };
     rows.iter()
-        .map(|row| {
-            let cells = match pane {
-                0 => &row.left_cells,
-                1 => &row.base_cells,
-                _ => &row.right_cells,
-            };
-            let count = cells.row_count();
-            (0..count)
-                .map(|i| {
-                    cells
-                        .row_data(i)
-                        .map(|c| c.text.to_string())
-                        .unwrap_or_default()
-                })
-                .collect()
+        .map(|r| TableRowData {
+            left_cells: cells(&r.left_cells),
+            base_cells: cells(&r.base_cells),
+            right_cells: cells(&r.right_cells),
+            ..r.clone()
         })
         .collect()
 }
 
 /// Push a snapshot of the current table state onto the undo stack.
 pub(super) fn push_table_undo_snapshot(state: &mut AppState) {
-    let tab = state.current_tab();
-    let snapshot = TableSnapshot {
-        left_grid: extract_table_grid(&tab.table_rows, 0),
-        right_grid: extract_table_grid(&tab.table_rows, 2),
-        base_grid: extract_table_grid(&tab.table_rows, 1),
-    };
     let tab = state.current_tab_mut();
+    let snapshot = TableSnapshot {
+        rows: deep_clone_rows(&tab.table_rows),
+    };
     tab.table_undo_stack.push(snapshot);
     tab.table_redo_stack.clear();
+}
+
+/// 行のコピーや採用の前に呼ぶ。Undo の記録と未保存の印を付ける (#104)。
+fn begin_table_change(window: &MainWindow, state: &mut AppState) {
+    push_table_undo_snapshot(state);
+    mark_dirty(window, state);
+    window.set_can_undo(true);
+    window.set_can_redo(false);
 }
 
 /// Edit a single cell in the table grid view.
@@ -300,6 +300,7 @@ pub fn table_copy_to_right(window: &MainWindow, state: &mut AppState, diff_index
             return;
         }
     }
+    begin_table_change(window, state);
     let row_idx = state.current_tab().diff_positions[diff_index as usize];
     equalize_table_row(state.current_tab_mut(), row_idx, true);
 
@@ -326,6 +327,7 @@ pub fn table_copy_to_left(window: &MainWindow, state: &mut AppState, diff_index:
             return;
         }
     }
+    begin_table_change(window, state);
     let row_idx = state.current_tab().diff_positions[diff_index as usize];
     equalize_table_row(state.current_tab_mut(), row_idx, false);
 
@@ -393,6 +395,10 @@ pub fn table_use_right_and_next(window: &MainWindow, state: &mut AppState) {
 
 pub fn table_use_all_left(window: &MainWindow, state: &mut AppState) {
     let positions: Vec<usize> = state.current_tab().diff_positions.clone();
+    if positions.is_empty() {
+        return;
+    }
+    begin_table_change(window, state);
     for (i, _) in positions.iter().enumerate() {
         table_resolve_to_base_inner(state, i, true);
     }
@@ -402,6 +408,10 @@ pub fn table_use_all_left(window: &MainWindow, state: &mut AppState) {
 
 pub fn table_use_all_right(window: &MainWindow, state: &mut AppState) {
     let positions: Vec<usize> = state.current_tab().diff_positions.clone();
+    if positions.is_empty() {
+        return;
+    }
+    begin_table_change(window, state);
     for (i, _) in positions.iter().enumerate() {
         table_resolve_to_base_inner(state, i, false);
     }
@@ -422,6 +432,7 @@ fn table_resolve_to_base(
             return;
         }
     }
+    begin_table_change(window, state);
     table_resolve_to_base_inner(state, diff_index as usize, use_left);
 
     apply_table_rows_to_window(window, state);
@@ -504,9 +515,11 @@ fn table_resolve_to_base_inner(state: &mut AppState, diff_index: usize, use_left
 /// Copy all left cells to right for all diff rows (table view).
 pub fn table_copy_all_right(window: &MainWindow, state: &mut AppState) {
     let positions: Vec<usize> = state.current_tab().diff_positions.clone();
-    if positions.is_empty() {
+    // Excel は読み取り専用
+    if positions.is_empty() || state.current_tab().view_mode == ViewMode::ExcelCompare {
         return;
     }
+    begin_table_change(window, state);
     let tab = state.current_tab_mut();
     for &row_idx in &positions {
         equalize_table_row(tab, row_idx, true);
@@ -518,9 +531,11 @@ pub fn table_copy_all_right(window: &MainWindow, state: &mut AppState) {
 /// Copy all right cells to left for all diff rows (table view).
 pub fn table_copy_all_left(window: &MainWindow, state: &mut AppState) {
     let positions: Vec<usize> = state.current_tab().diff_positions.clone();
-    if positions.is_empty() {
+    // Excel は読み取り専用
+    if positions.is_empty() || state.current_tab().view_mode == ViewMode::ExcelCompare {
         return;
     }
+    begin_table_change(window, state);
     let tab = state.current_tab_mut();
     for &row_idx in &positions {
         equalize_table_row(tab, row_idx, false);
@@ -529,80 +544,50 @@ pub fn table_copy_all_left(window: &MainWindow, state: &mut AppState) {
     rebuild_table_diff_positions(window, state);
 }
 
-/// Restore table cell texts from a grid snapshot.
-fn restore_table_grid(rows: &[TableRowData], grid: &[Vec<String>], pane: i32) {
-    for (r, row) in rows.iter().enumerate() {
-        let cells = match pane {
-            0 => &row.left_cells,
-            1 => &row.base_cells,
-            _ => &row.right_cells,
-        };
-        if let Some(grid_row) = grid.get(r) {
-            for (c, text) in grid_row.iter().enumerate() {
-                if let Some(mut cell) = cells.row_data(c) {
-                    cell.text = SharedString::from(text.as_str());
-                    cells.set_row_data(c, cell);
+/// 記録しておいた行に戻し、差分の件数と色も合わせて戻す。
+fn restore_table_snapshot(window: &MainWindow, state: &mut AppState, snapshot: TableSnapshot) {
+    let tab = state.current_tab_mut();
+    tab.table_rows = snapshot.rows;
+    // 列幅は記録した後に変わっていることがあるので、今の列に合わせる
+    for row in &tab.table_rows {
+        for cells in [&row.left_cells, &row.base_cells, &row.right_cells] {
+            for (i, col) in tab.table_columns.iter().enumerate() {
+                if let Some(mut cell) = cells.row_data(i) {
+                    cell.col_x_px = col.x_px;
+                    cell.col_width_px = col.width_px;
+                    cells.set_row_data(i, cell);
                 }
             }
         }
     }
-}
-
-pub(super) fn table_undo(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab_mut();
-    if tab.table_undo_stack.is_empty() {
-        return;
-    }
-
-    // Save current to redo
-    let current = TableSnapshot {
-        left_grid: extract_table_grid(&tab.table_rows, 0),
-        right_grid: extract_table_grid(&tab.table_rows, 2),
-        base_grid: extract_table_grid(&tab.table_rows, 1),
-    };
-    tab.table_redo_stack.push(current);
-
-    let Some(snapshot) = tab.table_undo_stack.pop() else {
-        return;
-    };
-    restore_table_grid(&tab.table_rows, &snapshot.left_grid, 0);
-    restore_table_grid(&tab.table_rows, &snapshot.right_grid, 2);
-    restore_table_grid(&tab.table_rows, &snapshot.base_grid, 1);
-
     apply_table_rows_to_window(window, state);
+    rebuild_table_diff_positions(window, state);
 
     let tab = state.current_tab();
     window.set_can_undo(!tab.table_undo_stack.is_empty());
     window.set_can_redo(!tab.table_redo_stack.is_empty());
+}
+
+pub(super) fn table_undo(window: &MainWindow, state: &mut AppState) {
+    let tab = state.current_tab_mut();
+    let Some(snapshot) = tab.table_undo_stack.pop() else {
+        return;
+    };
+    // 今の行はこの後 snapshot に置き換わるので、複製せずそのまま渡せる
+    let rows = std::mem::take(&mut tab.table_rows);
+    tab.table_redo_stack.push(TableSnapshot { rows });
+    restore_table_snapshot(window, state, snapshot);
     window.set_status_text(SharedString::from("Undo"));
 }
 
 pub(super) fn table_redo(window: &MainWindow, state: &mut AppState) {
     let tab = state.current_tab_mut();
-    if tab.table_redo_stack.is_empty() {
-        return;
-    }
-
-    // Save current to undo
-    let current = TableSnapshot {
-        left_grid: extract_table_grid(&tab.table_rows, 0),
-        right_grid: extract_table_grid(&tab.table_rows, 2),
-        base_grid: extract_table_grid(&tab.table_rows, 1),
-    };
-    tab.table_undo_stack.push(current);
-
     let Some(snapshot) = tab.table_redo_stack.pop() else {
         return;
     };
-    restore_table_grid(&tab.table_rows, &snapshot.left_grid, 0);
-    restore_table_grid(&tab.table_rows, &snapshot.right_grid, 2);
-    restore_table_grid(&tab.table_rows, &snapshot.base_grid, 1);
-
-    apply_table_rows_to_window(window, state);
-
-    let tab = state.current_tab();
-    window.set_can_undo(!tab.table_undo_stack.is_empty());
-    window.set_can_redo(!tab.table_redo_stack.is_empty());
+    let rows = std::mem::take(&mut tab.table_rows);
+    tab.table_undo_stack.push(TableSnapshot { rows });
+    restore_table_snapshot(window, state, snapshot);
     window.set_status_text(SharedString::from("Redo"));
 }
 

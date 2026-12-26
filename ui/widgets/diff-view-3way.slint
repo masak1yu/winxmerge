@@ -25,11 +25,11 @@ component ThreeWayLineRow inherits Rectangle {
     // For rows that exist when focus property changes
     changed force-focus => {
         if self.force-focus {
-            if root.focus-at-end {
-                ti.text = ti.text + " ";
-                ti.text = root.text;
-            }
             ti.focus();
+            if root.focus-at-end {
+                // 範囲外の位置は行末に丸められる
+                ti.set-selection-offsets(1000000, 1000000);
+            }
             root.focus-applied();
         }
     }
