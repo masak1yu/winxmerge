@@ -102,7 +102,11 @@ pub fn collect_pending_saves(window: &MainWindow, state: &mut AppState) -> Vec<P
                     i,
                     queue_pane,
                     path,
-                    rebuild_table_csv(&tab.table_rows, table_pane, tab.csv_delimiter),
+                    rebuild_table_csv(
+                        &tab.table_rows,
+                        table_pane,
+                        tab.csv_delimiters[table_pane as usize],
+                    ),
                     encoding.clone(),
                     path.as_deref().map_or("", detect_eol_of_file),
                 );
@@ -709,7 +713,7 @@ pub fn save_table_file(window: &MainWindow, state: &mut AppState, pane: i32) {
         window.set_status_text(SharedString::from("Excel files are read-only"));
         return;
     }
-    let delimiter = tab.csv_delimiter;
+    let delimiter = tab.csv_delimiters[pane as usize];
     let text = rebuild_table_csv(&tab.table_rows, pane, delimiter);
 
     let (path, encoding) = match pane {

@@ -552,9 +552,9 @@ pub fn rescan(window: &MainWindow, state: &mut AppState) {
         && (tab.editing_dirty || tab.has_unsaved_changes)
     {
         // Editing in progress: rebuild CSV from VecModel (authoritative source) and re-compare
-        let delimiter = tab.csv_delimiter;
-        let left_csv = rebuild_table_csv(&tab.table_rows, 0, delimiter);
-        let right_csv = rebuild_table_csv(&tab.table_rows, 2, delimiter);
+        let [left_delim, _, right_delim] = tab.csv_delimiters;
+        let left_csv = rebuild_table_csv(&tab.table_rows, 0, left_delim);
+        let right_csv = rebuild_table_csv(&tab.table_rows, 2, right_delim);
         recompute_table_from_csv(window, state, &left_csv, &right_csv);
         window.set_status_text(SharedString::from("Compared"));
     } else if tab.view_mode == ViewMode::CsvThreeWay
@@ -600,10 +600,10 @@ pub fn rescan(window: &MainWindow, state: &mut AppState) {
         && (tab.editing_dirty || tab.has_unsaved_changes)
     {
         // 3-way table editing: rebuild from VecModel and re-compare
-        let delimiter = tab.csv_delimiter;
-        let base_csv = rebuild_table_csv(&tab.table_rows, 1, delimiter);
-        let left_csv = rebuild_table_csv(&tab.table_rows, 0, delimiter);
-        let right_csv = rebuild_table_csv(&tab.table_rows, 2, delimiter);
+        let [left_delim, base_delim, right_delim] = tab.csv_delimiters;
+        let base_csv = rebuild_table_csv(&tab.table_rows, 1, base_delim);
+        let left_csv = rebuild_table_csv(&tab.table_rows, 0, left_delim);
+        let right_csv = rebuild_table_csv(&tab.table_rows, 2, right_delim);
         recompute_table_from_csv_3way(window, state, &base_csv, &left_csv, &right_csv);
         window.set_status_text(SharedString::from("Compared"));
     }

@@ -210,8 +210,8 @@ pub struct TabState {
     pub table_content_width_px: i32,
     /// Cached per-sheet table data for Excel sheet switching
     pub excel_sheet_data: std::collections::BTreeMap<String, SheetTableCache>,
-    /// CSV delimiter for saving (default comma)
-    pub csv_delimiter: u8,
+    /// 表の各ペインの区切り文字。添字は rebuild_table_csv のペイン番号 (0=left, 1=base, 2=right)
+    pub csv_delimiters: [u8; 3],
     /// Table undo/redo stacks
     pub table_undo_stack: Vec<TableSnapshot>,
     pub table_redo_stack: Vec<TableSnapshot>,
@@ -284,7 +284,7 @@ impl TabState {
             table_columns: Vec::new(),
             table_content_width_px: 0,
             excel_sheet_data: std::collections::BTreeMap::new(),
-            csv_delimiter: b',',
+            csv_delimiters: [b','; 3],
             table_undo_stack: Vec::new(),
             table_redo_stack: Vec::new(),
             hex_rows: ModelRc::default(),

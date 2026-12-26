@@ -654,7 +654,7 @@ pub fn new_blank_table_3way(
         tab.table_rows = table_rows.clone();
         tab.table_columns = columns.clone();
         tab.table_content_width_px = content_width_px;
-        tab.csv_delimiter = delim_byte;
+        tab.csv_delimiters = [delim_byte; 3];
         tab.excel_sheet_data.clear();
         tab.diff_positions.clear();
         tab.diff_stats = String::new();
@@ -725,7 +725,7 @@ pub fn new_blank_table(
         tab.table_rows = table_rows.clone();
         tab.table_columns = columns.clone();
         tab.table_content_width_px = content_width_px;
-        tab.csv_delimiter = delim_byte;
+        tab.csv_delimiters = [delim_byte; 3];
         tab.excel_sheet_data.clear();
         tab.diff_positions.clear();
         tab.diff_stats = String::new();
@@ -1280,13 +1280,13 @@ pub(super) fn run_csv_compare(
     let diff_count = result.diff_count;
     let delimiter_mismatch = result.delimiter_mismatch;
 
-    // Detect delimiter from left file for save operations
-    let left_delim = crate::csv::detect_delimiter(&left_text);
+    // 保存と再比較で、各ファイルの区切り文字を保つ
+    let delimiters = [&left_text, &left_text, &right_text].map(|t| crate::csv::detect_delimiter(t));
 
     let tab = state.current_tab_mut();
     tab.view_mode = ViewMode::CsvCompare;
     tab.title = format!("{} ↔ {}", left_name, right_name);
-    tab.csv_delimiter = left_delim;
+    tab.csv_delimiters = delimiters;
     tab.excel_cells = Vec::new();
     tab.excel_sheet_names = Vec::new();
     tab.excel_sheet_data.clear();
@@ -1378,12 +1378,12 @@ pub(super) fn run_csv_compare_3way(
     let conflict_count = result.conflict_count;
     let delimiter_mismatch = result.delimiter_mismatch;
 
-    let base_delim = crate::csv::detect_delimiter(&base_text);
+    let delimiters = [&left_text, &base_text, &right_text].map(|t| crate::csv::detect_delimiter(t));
 
     let tab = state.current_tab_mut();
     tab.view_mode = ViewMode::CsvThreeWay;
     tab.title = format!("{} ↔ {} (3-way)", left_name, right_name);
-    tab.csv_delimiter = base_delim;
+    tab.csv_delimiters = delimiters;
     tab.excel_cells = Vec::new();
     tab.excel_sheet_names = Vec::new();
     tab.excel_sheet_data.clear();

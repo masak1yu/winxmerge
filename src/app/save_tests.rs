@@ -223,3 +223,43 @@ fn undo_keeps_tabs() {
     save_file(&window, &mut state, true);
     assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), TABBED);
 }
+
+/// 拡張子の違う 2 つの表 (l.csv と r.tsv) を開く。
+fn open_csv_and_tsv(name: &str) -> (MainWindow, AppState, PathBuf, PathBuf) {
+    let (window, mut state, dir) = open_pair(name, "csv", "a,b\n1,2\n", "");
+    let tsv = dir.join("r.tsv");
+    fs::write(&tsv, "a\tb\n1\t3\n").unwrap();
+    state.current_tab_mut().right_path = Some(tsv.clone());
+    run_diff(&window, &mut state);
+    (window, state, dir, tsv)
+}
+
+#[test]
+fn saving_tables_keeps_each_delimiter() {
+    // What: CSV と TSV を比較して保存しても、それぞれの区切り文字が保たれる (#98)。
+    let (window, mut state, dir, tsv) = open_csv_and_tsv("delim");
+    table_cell_edit(&window, &mut state, 1, 1, 2, "9");
+    // 再比較しても区切り文字は変わらない
+    rescan(&window, &mut state);
+    collect_pending_saves(&window, &mut state);
+    assert_eq!(fs::read_to_string(&tsv).unwrap(), "a\tb\n1\t9\n");
+    assert_eq!(fs::read_to_string(dir.join("l.csv")).unwrap(), "a,b\n1,2\n");
+    save_table_file(&window, &mut state, 2);
+    assert_eq!(fs::read_to_string(&tsv).unwrap(), "a\tb\n1\t9\n");
+}
+
+#[test]
+fn saving_three_way_tables_keeps_each_delimiter() {
+    // What: 3-way でも、ペインごとの区切り文字が保たれる (#98)。
+    let (window, mut state, dir, tsv) = open_csv_and_tsv("delim3");
+    let base = dir.join("b.tsv");
+    fs::write(&base, "a\tb\n1\t1\n").unwrap();
+    state.current_tab_mut().base_path = Some(base.clone());
+    run_three_way_diff(&window, &mut state);
+    state.current_tab_mut().has_unsaved_changes = true;
+    rescan(&window, &mut state);
+    collect_pending_saves(&window, &mut state);
+    assert_eq!(fs::read_to_string(dir.join("l.csv")).unwrap(), "a,b\n1,2\n");
+    assert_eq!(fs::read_to_string(base).unwrap(), "a\tb\n1\t1\n");
+    assert_eq!(fs::read_to_string(tsv).unwrap(), "a\tb\n1\t3\n");
+}
