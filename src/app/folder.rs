@@ -114,6 +114,8 @@ pub(super) fn build_folder_item_data(
 }
 
 /// Display a virtual folder comparison built from IPC-received file pairs.
+// IPC は Unix 専用なので、他の OS では呼ばれない
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn display_virtual_folder(
     window: &MainWindow,
     state: &mut AppState,

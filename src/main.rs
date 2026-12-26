@@ -70,8 +70,6 @@ fn main() {
         return;
     }
 
-    let is_server_mode = cli.server;
-
     // --clear-history: wipe session + recent files and exit
     if cli.clear_history {
         let mut s = settings::AppSettings::load();
@@ -82,6 +80,8 @@ fn main() {
         return;
     }
 
+    // 書き換えるのは Unix 専用の Finder 連携だけ
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut positional: Vec<String> = std::mem::take(&mut cli.paths);
 
     // Check for pending Finder Sync request (shared App Group container file).
@@ -97,7 +97,7 @@ fn main() {
     // try to send to a running instance. If no server is running, fall through
     // to become the server ourselves and open the files directly.
     #[cfg(unix)]
-    if !is_server_mode && positional.len() >= 2 {
+    if !cli.server && positional.len() >= 2 {
         let copied = ipc::copy_to_temp(&positional);
         if ipc::try_send(&copied).is_ok() {
             return;
@@ -1865,6 +1865,7 @@ fn main() {
     {
         let window_weak = window.as_weak();
         let state = state.clone();
+        #[cfg(unix)]
         let settings = settings.clone();
         let cli_exit_code = cli_exit_code.clone();
         let cli_startup_done = cli_startup_done.clone();
