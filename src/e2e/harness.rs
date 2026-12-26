@@ -218,13 +218,7 @@ impl App {
 
     /// 要素 id（`コンポーネント名::id`）で指定した要素を押す。
     pub fn click_id(&self, id: &str) {
-        let element = ElementQuery::from_root(&self.window)
-            .match_id(id)
-            .find_all()
-            .into_iter()
-            .find(|e| e.size().height > 0.0)
-            .unwrap_or_else(|| panic!("要素「{id}」が見つからない"));
-        self.click(&element);
+        self.click_nth(id, 0);
     }
 
     /// カーソルを行末へ送る。macOS の Slint は End キーが効かないので矢印で送る。
@@ -235,6 +229,87 @@ impl App {
     /// カーソルを行頭へ送る。
     pub fn cursor_to_start(&self) {
         (0..40).for_each(|_| self.press(&[], Key::LeftArrow));
+    }
+
+    /// 画面に出ている要素のうち、id が `id`（"コンポーネント名::id"）のもの。
+    pub fn elements(&self, id: &str) -> Vec<ElementHandle> {
+        ElementQuery::from_root(&self.window)
+            .match_id(id)
+            .find_all()
+            .into_iter()
+            .filter(|e| e.size().height > 0.0)
+            .collect()
+    }
+
+    /// id が `id` の `index` 番目の要素を押す。
+    pub fn click_nth(&self, id: &str, index: usize) {
+        let elements = self.elements(id);
+        let element = elements
+            .get(index)
+            .unwrap_or_else(|| panic!("要素「{id}」の {index} 番目が無い"));
+        self.click(element);
+    }
+
+    /// id が `id` の `index` 番目の要素を、横に `dx` だけドラッグする。
+    pub fn drag_id(&self, id: &str, index: usize, dx: f32) {
+        let element = &self.elements(id)[index];
+        let (pos, size) = (element.absolute_position(), element.size());
+        let start =
+            slint::LogicalPosition::new(pos.x + size.width / 2.0, pos.y + size.height / 2.0);
+        let end = slint::LogicalPosition::new(start.x + dx, start.y);
+        let window = self.window.window();
+        let button = slint::platform::PointerEventButton::Left;
+        window.dispatch_event(WindowEvent::PointerMoved { position: start });
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: start,
+            button,
+        });
+        window.dispatch_event(WindowEvent::PointerMoved { position: end });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: end,
+            button,
+        });
+        self.settle();
+    }
+
+    /// 作業フォルダのファイルのパス。
+    pub fn path(&self, name: &str) -> String {
+        self.dir.join(name).to_string_lossy().into_owned()
+    }
+
+    /// ウィンドウの中央でホイールを回す。負の `dy` で下へ進む。
+    pub fn scroll(&self, dy: f32) {
+        let window = self.window.window();
+        let size = window.size().to_logical(1.0);
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(size.width / 2.0, size.height / 2.0),
+            delta_x: 0.0,
+            delta_y: dy,
+        });
+        self.settle();
+    }
+
+    /// 同じ設定ファイルと作業フォルダのまま、アプリを起動し直す。
+    /// `files` は作業フォルダにあるファイル名。
+    pub fn restart(&mut self, files: &[&str]) {
+        let mut argv = vec!["winxmerge".to_string()];
+        argv.extend(files.iter().map(|f| self.path(f)));
+        let mut cli = cli::parse(&argv);
+        let positional = std::mem::take(&mut cli.paths);
+
+        // Platform はスレッドに 1 度しか設定できないので、launch は呼び直せない
+        let window = MainWindow::new().unwrap();
+        let (state, _) = setup_app(
+            &window,
+            &cli,
+            &positional,
+            #[cfg(unix)]
+            None,
+        );
+        window.show().unwrap();
+        self.window = window;
+        self.state = state;
+        self.settle();
     }
 }
 

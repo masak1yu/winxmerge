@@ -199,7 +199,7 @@ export component OptionsDialog inherits Rectangle {
                     color: Palette.foreground.transparentize(0.3);
                     wrap: word-wrap;
                 }
-                LineEdit {
+                line-filters-input := LineEdit {
                     text <=> root.opt-line-filters;
                     placeholder-text: @tr("e.g. ^//.*|^#.*");
                 }
@@ -212,7 +212,7 @@ export component OptionsDialog inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    LineEdit {
+                    substitution-patterns-input := LineEdit {
                         text <=> root.opt-substitution-patterns;
                         placeholder-text: @tr("Pattern regex");
                         horizontal-stretch: 1;
@@ -222,7 +222,7 @@ export component OptionsDialog inherits Rectangle {
                         font-size: 13px;
                         vertical-alignment: center;
                     }
-                    LineEdit {
+                    substitution-replacements-input := LineEdit {
                         text <=> root.opt-substitution-replacements;
                         placeholder-text: @tr("Replacement text");
                         horizontal-stretch: 1;

@@ -1206,13 +1206,13 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    ToolBtn {
+                    search-prev-btn := ToolBtn {
                         icon: @image-url("icons/search-prev.svg");
                         btn-enabled: search-match-count > 0;
                         clicked => { root.search-prev(); }
                     }
 
-                    ToolBtn {
+                    search-next-btn := ToolBtn {
                         icon: @image-url("icons/search-next.svg");
                         btn-enabled: search-match-count > 0;
                         clicked => { root.search-next(); }

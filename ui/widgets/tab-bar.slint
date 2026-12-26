@@ -46,7 +46,7 @@ export component TabBar inherits Rectangle {
             }
 
             // Tab click area (must be first so close button overlays it)
-            TouchArea {
+            tab-touch := TouchArea {
                 clicked => { root.tab-clicked(idx); }
             }
 

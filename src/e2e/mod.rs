@@ -5,6 +5,10 @@
 
 mod edit;
 mod harness;
+mod options;
 mod save;
+mod search;
+mod table;
+mod tabs;
 mod three_way;
 mod two_way;
