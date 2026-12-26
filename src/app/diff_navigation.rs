@@ -89,20 +89,36 @@ pub fn navigate_diff_by_status(
 }
 
 pub fn first_diff(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab();
-    if tab.diff_positions.is_empty() {
-        return;
-    }
-    update_current_diff(window, state, 0);
+    goto_diff(window, state, 1);
 }
 
 pub fn last_diff(window: &MainWindow, state: &mut AppState) {
-    let tab = state.current_tab();
-    if tab.diff_positions.is_empty() {
+    goto_diff(window, state, i32::MAX);
+}
+
+/// 差分番号 (1 始まり) へ移動する。3-way ではコンフリクト番号。
+/// 件数より大きい番号は最後の差分に寄せ、0 以下は無視する。
+pub fn goto_diff(window: &MainWindow, state: &mut AppState, number: i32) {
+    if number <= 0 {
         return;
     }
-    let last = tab.diff_positions.len() as i32 - 1;
-    update_current_diff(window, state, last);
+    let tab = state.current_tab();
+    let three_way = tab.view_mode == ViewMode::ThreeWayText;
+    let count = if three_way {
+        tab.three_way_conflict_positions.len()
+    } else {
+        tab.diff_positions.len()
+    } as i32;
+    if count == 0 {
+        window.set_status_text(SharedString::from("No differences"));
+        return;
+    }
+    let index = number.min(count) - 1;
+    if three_way {
+        select_conflict(window, state, index);
+    } else {
+        update_current_diff(window, state, index);
+    }
 }
 
 pub fn goto_line(window: &MainWindow, state: &AppState, line_number: i32) {
@@ -388,4 +404,112 @@ pub(super) fn update_detail_pane(window: &MainWindow, diff_index: i32, tab: &Tab
     window.set_detail_has_right(has_right);
     window.set_detail_left_scroll_y(0.0);
     window.set_detail_right_scroll_y(0.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::save_tests::open_pair;
+    use super::*;
+    use i_slint_backend_testing::ElementQuery;
+
+    #[test]
+    fn goto_diff_selects_by_number_and_clamps() {
+        // What: 1 始まりの番号で移動し、大きすぎる番号は最後へ、0 以下は無視する (#61)。
+        let (window, mut state, _) =
+            open_pair("goto", "txt", "a\nx\nb\ny\nc\nz\n", "a\n1\nb\n2\nc\n3\n");
+        for (number, expected) in [(2, 1), (1, 0), (99, 2), (0, 2), (-1, 2)] {
+            goto_diff(&window, &mut state, number);
+            assert_eq!(state.current_tab().current_diff, expected, "{number}");
+            assert_eq!(window.get_current_diff_index(), expected);
+        }
+        assert!(window.get_status_text().starts_with("Difference 3 of 3"));
+    }
+
+    #[test]
+    fn goto_diff_works_in_tables() {
+        // What: 表でも差分のある行へ番号で移動する (#61)。
+        let (window, mut state, _) = open_pair("gotocsv", "csv", "a\n1\nb\n2\n", "a\n3\nb\n4\n");
+        goto_diff(&window, &mut state, 2);
+        assert_eq!(window.get_table_current_highlight_row(), 3);
+    }
+
+    #[test]
+    fn goto_diff_without_differences_keeps_selection() {
+        // What: 差分が無いときは選択を変えない (#61)。
+        let (window, mut state, _) = open_pair("gotonone", "txt", "a\n", "a\n");
+        goto_diff(&window, &mut state, 1);
+        assert_eq!(state.current_tab().current_diff, -1);
+    }
+
+    /// 画面に見えている 3-way の行のうち、本文が `text` のものの y 座標。
+    fn visible_row_y(window: &MainWindow, text: &str) -> Option<f32> {
+        let height = window.window().size().to_logical(1.0).height;
+        ElementQuery::from_root(window)
+            .match_id("ThreeWayLineRow::ti")
+            .find_all()
+            .into_iter()
+            .find(|e| e.accessible_value().as_deref() == Some(text))
+            .map(|e| e.absolute_position().y)
+            .filter(|y| (0.0..height).contains(y))
+    }
+
+    #[test]
+    fn three_way_navigation_shows_the_conflict_in_all_panes() {
+        // What: 3-way では番号・最初・最後・次へのどれでも、3 ペインとも対象の行が
+        // 同じ高さに見える。右ペインを直接スクロールした後でも同じ (#61)。
+        let lines = |mark: &str| -> String {
+            (0..400)
+                .map(|i| match i {
+                    10 | 200 | 390 => format!("{mark}{i}\n"),
+                    _ => format!("line{i}\n"),
+                })
+                .collect()
+        };
+        let (window, mut state, dir) = open_pair("goto3", "txt", &lines("L"), &lines("R"));
+        let base = dir.join("b.txt");
+        fs::write(&base, lines("B")).unwrap();
+        state.current_tab_mut().base_path = Some(base);
+        run_three_way_diff(&window, &mut state);
+        window
+            .window()
+            .set_size(slint::LogicalSize::new(1200.0, 800.0));
+        window.show().unwrap();
+
+        let settle = || {
+            for _ in 0..5 {
+                i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+            }
+        };
+        let check = |window: &MainWindow, state: &AppState, index: i32, line: i32| {
+            settle();
+            assert_eq!(state.current_tab().current_conflict, index);
+            let ys = ["L", "B", "R"].map(|m| visible_row_y(window, &format!("{m}{line}")));
+            assert!(
+                ys[0].is_some() && ys[0] == ys[1] && ys[1] == ys[2],
+                "{ys:?}"
+            );
+            // 端に寄せる補正は描画時に起きる。次の操作の前に他ペインへ伝え切る
+            settle();
+        };
+        settle();
+        assert_eq!(visible_row_y(&window, "L200"), None);
+
+        goto_diff(&window, &mut state, 2);
+        check(&window, &state, 1, 200);
+        last_diff(&window, &mut state);
+        check(&window, &state, 2, 390);
+        first_diff(&window, &mut state);
+        check(&window, &state, 0, 10);
+
+        window
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(1000.0, 400.0),
+                delta_x: 0.0,
+                delta_y: -30.0,
+            });
+        check(&window, &state, 0, 10);
+        navigate_conflict(&window, &mut state, true);
+        check(&window, &state, 1, 200);
+    }
 }

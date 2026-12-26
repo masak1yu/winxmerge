@@ -18,9 +18,11 @@ The search bar includes replace functionality:
 - **Replace**: Replace the current match
 - **Replace All**: Replace all matches in the active pane
 
-## Go to Line
+## Go to Line / Difference
 
-Press **Cmd+G** to open the Go to Line dialog. Enter a line number to jump directly to that position.
+Press **Cmd+G** to open the Go to dialog. Enter a line number to jump directly to that position.
+
+Select **Difference** to jump by difference number instead, using the same numbers as the status bar ("Difference 3 of 12"). Numbers past the end go to the last difference. In a 3-way diff this is the conflict number.
 
 ## Bookmarks
 

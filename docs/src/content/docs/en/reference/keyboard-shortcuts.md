@@ -21,7 +21,7 @@ description: Complete list of WinXMerge keyboard shortcuts.
 | Alt+Home | First diff |
 | Alt+End | Last diff |
 | F2 | Next bookmark |
-| Cmd+G | Go to line |
+| Cmd+G | Go to line / difference |
 
 ## Editing
 

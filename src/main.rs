@@ -42,7 +42,7 @@ use app::{
     copy_to_left, copy_to_right, delete_line, discard_and_proceed, edit_line, export_all_comments,
     export_csv_report, export_folder_html_report, export_html_report, export_patch,
     export_xlsx_report, first_diff, folder_copy_to_left, folder_copy_to_right, folder_delete_item,
-    force_close_tab, goto_line, has_native_file_dialog, insert_line_after, last_diff,
+    force_close_tab, goto_diff, goto_line, has_native_file_dialog, insert_line_after, last_diff,
     navigate_bookmark, navigate_conflict, navigate_diff, navigate_diff_by_status, navigate_search,
     new_blank_table, new_blank_table_3way, new_blank_text, new_blank_text_3way, open_file_dialog,
     open_folder_dialog, open_folder_item, open_in_editor, open_project, paste_clipboard_path_base,
@@ -1034,6 +1034,16 @@ fn main() {
         window.on_last_diff(move || {
             let window = window_weak.unwrap();
             last_diff(&window, &mut state.borrow_mut());
+        });
+    }
+
+    // Go to difference
+    {
+        let window_weak = window.as_weak();
+        let state = state.clone();
+        window.on_goto_diff(move |number| {
+            let window = window_weak.unwrap();
+            goto_diff(&window, &mut state.borrow_mut(), number);
         });
     }
 

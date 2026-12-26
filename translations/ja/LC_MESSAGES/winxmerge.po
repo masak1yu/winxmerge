@@ -416,11 +416,20 @@ msgstr "最後の差分"
 msgid "Navigate"
 msgstr "ナビゲート"
 
-msgid "Go to Line..."
-msgstr "指定行へ移動..."
+msgid "Go to..."
+msgstr "指定位置へ移動..."
 
-msgid "Go to Line"
-msgstr "指定行へ移動"
+msgid "Go to"
+msgstr "指定位置へ移動"
+
+msgid "Line"
+msgstr "行"
+
+msgid "Difference"
+msgstr "差分"
+
+msgid "Number (1-{}):"
+msgstr "番号 (1-{}):"
 
 msgid "Line:"
 msgstr "行:"

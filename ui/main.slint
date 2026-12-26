@@ -222,6 +222,9 @@ export component MainWindow inherits Window {
     // Go to line dialog
     in-out property <bool> show-goto-dialog: false;
     in-out property <string> goto-line-input: "";
+    // true のとき、入力を行番号ではなく差分番号として扱う
+    in-out property <bool> goto-by-diff: false;
+    property <int> goto-diff-total: root.view-mode == 3 ? root.conflict-count : root.diff-count;
 
     // Scroll control for diff view (in pixels, negative = scroll down)
     in-out property <length> diff-scroll-y: 0px;
@@ -323,6 +326,7 @@ export component MainWindow inherits Window {
     callback three-way-move-focus-down(/* row */ int, /* pane */ int);
     callback open-recent(int);
     callback goto-line(int);
+    callback goto-diff(/* 1-based number */ int);
     callback toggle-bookmark(int);
     callback next-bookmark();
     callback prev-bookmark();
@@ -601,6 +605,22 @@ export component MainWindow inherits Window {
         root.hex-scroll-y = -((row > 3 ? row - 3 : 0) * 18px);
     }
 
+    function open-goto() {
+        root.goto-by-diff = false;
+        root.goto-line-input = "";
+        root.show-goto-dialog = true;
+    }
+
+    function submit-goto() {
+        if root.goto-by-diff {
+            root.goto-diff(root.goto-line-input.to-float());
+        } else {
+            root.goto-line(root.goto-line-input.to-float());
+        }
+        root.show-goto-dialog = false;
+        root.goto-line-input = "";
+    }
+
     // Helper: check unsaved before action
     function request-action(action: int) {
         if root.has-unsaved-changes {
@@ -755,7 +775,7 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("Navigate");
-            MenuItem { title: @tr("Go to Line..."); activated => { root.show-goto-dialog = true; } }
+            MenuItem { title: @tr("Go to..."); activated => { root.open-goto(); } }
             MenuSeparator {}
             MenuItem { title: @tr("Toggle Bookmark"); activated => { root.toggle-bookmark(root.current-diff-index); } }
             MenuItem { title: @tr("Next Bookmark"); activated => { root.next-bookmark(); } }
@@ -906,7 +926,7 @@ export component MainWindow inherits Window {
                     return accept;
                 }
                 if event.text == "g" {
-                    root.show-goto-dialog = true;
+                    root.open-goto();
                     return accept;
                 }
                 if event.text == "m" {
@@ -1416,6 +1436,7 @@ export component MainWindow inherits Window {
         }
 
         if root.view-mode == 3 : DiffView3Way {
+            scroll-y <=> root.diff-scroll-y;
             left-lines: root.left-lines;
             middle-lines: root.middle-lines;
             right-lines: root.right-lines;
@@ -2333,7 +2354,7 @@ export component MainWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: 300px;
-            height: 130px;
+            height: 170px;
             background: Palette.background;
             border-color: Palette.border;
             border-width: 1px;
@@ -2347,7 +2368,7 @@ export component MainWindow inherits Window {
                 alignment: center;
 
                 Text {
-                    text: @tr("Go to Line");
+                    text: @tr("Go to");
                     font-size: 14px;
                     font-weight: 600;
                     horizontal-alignment: center;
@@ -2357,8 +2378,26 @@ export component MainWindow inherits Window {
                     spacing: 8px;
                     alignment: center;
 
+                    Button {
+                        text: @tr("Line");
+                        primary: !root.goto-by-diff;
+                        clicked => { root.goto-by-diff = false; goto-input.focus(); }
+                    }
+
+                    Button {
+                        text: @tr("Difference");
+                        primary: root.goto-by-diff;
+                        enabled: root.goto-diff-total > 0;
+                        clicked => { root.goto-by-diff = true; goto-input.focus(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+
                     Text {
-                        text: @tr("Line:");
+                        text: root.goto-by-diff ? @tr("Number (1-{}):", root.goto-diff-total) : @tr("Line:");
                         font-size: 13px;
                         vertical-alignment: center;
                     }
@@ -2368,18 +2407,14 @@ export component MainWindow inherits Window {
                         text <=> root.goto-line-input;
                         placeholder-text: "1";
                         accepted(text) => {
-                            root.goto-line(text.to-float());
-                            root.show-goto-dialog = false;
-                            root.goto-line-input = "";
+                            root.submit-goto();
                         }
                     }
 
                     Button {
                         text: @tr("Go");
                         clicked => {
-                            root.goto-line(root.goto-line-input.to-float());
-                            root.show-goto-dialog = false;
-                            root.goto-line-input = "";
+                            root.submit-goto();
                         }
                     }
                 }

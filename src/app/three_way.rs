@@ -182,6 +182,10 @@ pub fn run_three_way_diff(window: &MainWindow, state: &mut AppState) {
 
     window.set_conflict_count(result.conflict_positions.len() as i32);
     window.set_current_conflict_index(tab.current_conflict);
+    // スクロール位置は 2-way と共有なので、別の表示から来たときは先頭に戻す
+    if window.get_view_mode() != ViewMode::ThreeWayText.as_i32() {
+        window.set_diff_scroll_y(0.0);
+    }
     window.set_view_mode(ViewMode::ThreeWayText.as_i32());
     window.set_left_path(SharedString::from(left_path.to_string_lossy().to_string()));
     window.set_right_path(SharedString::from(right_path.to_string_lossy().to_string()));
@@ -264,11 +268,18 @@ pub fn navigate_conflict(window: &MainWindow, state: &mut AppState, forward: boo
         tab.three_way_conflict_positions.len() as i32 - 1
     };
 
+    select_conflict(window, state, new_index);
+}
+
+/// `new_index` 番目 (0 始まり) のコンフリクトを選び、その行までスクロールする。
+pub(super) fn select_conflict(window: &MainWindow, state: &mut AppState, new_index: i32) {
+    let tab = state.current_tab_mut();
     tab.current_conflict = new_index;
     let total = tab.three_way_conflict_positions.len();
     let current_pos = tab.three_way_conflict_positions[new_index as usize];
 
     window.set_current_conflict_index(new_index);
+    window.invoke_scroll_diff_to_row(current_pos as i32);
 
     // Update is_current_diff on PaneBuffers (authoritative source)
     let tab = state.current_tab();
