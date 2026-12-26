@@ -149,7 +149,6 @@ fn three_way_base_edit_is_saved_by_save_middle() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 3-way CSV の採用は未保存扱いにならず、保存も終了時の確認もされない"]
 fn three_way_adopted_value_can_be_saved() {
     // What: 左を採用した中央は未保存になり、Save Middle で書き込める。
     let app = open_three_way("tbl-3way-adopt-save");
@@ -162,7 +161,6 @@ fn three_way_adopted_value_can_be_saved() {
 }
 
 #[test]
-#[ignore = "製品の不具合: 表の行コピーは未保存扱いにならず、Ctrl+S で保存されない"]
 fn copied_table_row_can_be_saved() {
     // What: ツールバーで左の行を右へコピーすると未保存になり、右へ保存できる。
     let app = open("tbl-copy-save", "csv", "a\n1\n", "a\n2\n");
@@ -210,4 +208,39 @@ fn excel_is_read_only() {
     app.window.invoke_table_sheet_changed("Two".into());
     app.settle();
     assert_eq!(cells(&app, "left"), ["old"]);
+}
+
+#[test]
+fn table_copy_and_adopt_can_be_undone() {
+    // What: 行コピー・全コピー・全採用は 1 回の Ctrl+Z で内容も差分の件数も戻り、
+    // Ctrl+Shift+Z でやり直せる (#104)。
+    let app = open("tbl-copy-undo", "csv", "a\n1\n2\n", "a\n8\n9\n");
+    app.click_id("MainWindow::tb-first");
+    for (button, right, count) in [
+        ("MainWindow::tb-copy-r", ["a", "1", "9"], 1),
+        ("MainWindow::tb-all-r", ["a", "1", "2"], 0),
+    ] {
+        app.click_id(button);
+        assert_eq!(cells(&app, "right"), right);
+        assert_eq!(app.window.get_diff_count(), count);
+        app.press(CTRL, 'z');
+        assert_eq!(cells(&app, "right"), ["a", "8", "9"]);
+        assert_eq!(app.window.get_diff_count(), 2);
+        app.press(&[Key::Control, Key::Shift], 'Z');
+        assert_eq!(cells(&app, "right"), right);
+        assert_eq!(app.window.get_diff_count(), count);
+        app.press(CTRL, 'z');
+    }
+}
+
+#[test]
+fn undo_all_adoptions_in_three_way_table() {
+    // What: 3-way CSV の全採用は未保存になり、Ctrl+Z で中央が元に戻る (#104)。
+    let app = open_three_way("tbl-3way-all-undo");
+    app.click_id("MainWindow::tb-all-r");
+    assert_eq!(cells(&app, "base"), ["a", "b", "1", "L"]);
+    assert!(app.window.get_has_unsaved_changes());
+    app.press(CTRL, 'z');
+    assert_eq!(cells(&app, "base"), ["a", "b", "1", "2"]);
+    assert_eq!(app.window.get_diff_count(), 1);
 }
