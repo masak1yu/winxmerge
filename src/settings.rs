@@ -224,6 +224,12 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn config_path() -> Option<PathBuf> {
+        // テストが利用者の設定を書き換えないよう、テストごとに別の一時ファイルを使う
+        if cfg!(test) {
+            let thread = format!("{:?}", std::thread::current().id());
+            let name = format!("winxmerge-test-{}-{thread}", std::process::id());
+            return Some(std::env::temp_dir().join(name).join("settings.json"));
+        }
         dirs::config_dir().map(|d| d.join("winxmerge").join("settings.json"))
     }
 
