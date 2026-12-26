@@ -104,6 +104,7 @@ pub fn build_pane_buffers_2way(
                 left_rows.push(PaneLineData {
                     line_no: SharedString::from(left_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.left_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.left_text),
                     is_ghost: false,
                     status: STATUS_EQUAL,
                     diff_index,
@@ -116,6 +117,7 @@ pub fn build_pane_buffers_2way(
                 right_rows.push(PaneLineData {
                     line_no: SharedString::from(right_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.right_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.right_text),
                     is_ghost: false,
                     status: STATUS_EQUAL,
                     diff_index,
@@ -143,6 +145,7 @@ pub fn build_pane_buffers_2way(
                 left_rows.push(PaneLineData {
                     line_no: SharedString::default(),
                     text: SharedString::default(),
+                    raw_text: SharedString::default(),
                     is_ghost: true,
                     status: STATUS_EQUAL, // ghost shown as neutral in this pane
                     diff_index,
@@ -155,6 +158,7 @@ pub fn build_pane_buffers_2way(
                 right_rows.push(PaneLineData {
                     line_no: SharedString::from(right_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.right_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.right_text),
                     is_ghost: false,
                     status,
                     diff_index,
@@ -182,6 +186,7 @@ pub fn build_pane_buffers_2way(
                 left_rows.push(PaneLineData {
                     line_no: SharedString::from(left_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.left_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.left_text),
                     is_ghost: false,
                     status,
                     diff_index,
@@ -194,6 +199,7 @@ pub fn build_pane_buffers_2way(
                 right_rows.push(PaneLineData {
                     line_no: SharedString::default(),
                     text: SharedString::default(),
+                    raw_text: SharedString::default(),
                     is_ghost: true,
                     status: STATUS_EQUAL,
                     diff_index,
@@ -216,6 +222,7 @@ pub fn build_pane_buffers_2way(
                 left_rows.push(PaneLineData {
                     line_no: SharedString::from(left_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.left_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.left_text),
                     is_ghost: false,
                     status,
                     diff_index,
@@ -228,6 +235,7 @@ pub fn build_pane_buffers_2way(
                 right_rows.push(PaneLineData {
                     line_no: SharedString::from(right_ln.to_string()),
                     text: SharedString::from(expand_tabs(&line.right_text, tab_width)),
+                    raw_text: raw_if_tabbed(&line.right_text),
                     is_ghost: false,
                     status,
                     diff_index,
@@ -330,6 +338,7 @@ pub fn build_pane_buffers_3way(result: &ThreeWayResult) -> (PaneBuffer, PaneBuff
             left_rows.push(PaneLineData {
                 line_no: SharedString::from(ln.to_string()),
                 text: SharedString::from(&line.left_text),
+                raw_text: SharedString::default(),
                 is_ghost: false,
                 status,
                 diff_index: conflict_index,
@@ -352,6 +361,7 @@ pub fn build_pane_buffers_3way(result: &ThreeWayResult) -> (PaneBuffer, PaneBuff
             middle_rows.push(PaneLineData {
                 line_no: SharedString::from(ln.to_string()),
                 text: SharedString::from(&line.base_text),
+                raw_text: SharedString::default(),
                 is_ghost: false,
                 status,
                 diff_index: conflict_index,
@@ -374,6 +384,7 @@ pub fn build_pane_buffers_3way(result: &ThreeWayResult) -> (PaneBuffer, PaneBuff
             right_rows.push(PaneLineData {
                 line_no: SharedString::from(ln.to_string()),
                 text: SharedString::from(&line.right_text),
+                raw_text: SharedString::default(),
                 is_ghost: false,
                 status,
                 diff_index: conflict_index,
@@ -430,6 +441,7 @@ pub(super) fn ghost_pane_line(diff_index: i32) -> PaneLineData {
     PaneLineData {
         line_no: SharedString::default(),
         text: SharedString::default(),
+        raw_text: SharedString::default(),
         is_ghost: true,
         status: STATUS_EQUAL,
         diff_index,
@@ -445,6 +457,91 @@ pub(super) fn ghost_pane_line(diff_index: i32) -> PaneLineData {
 // Buffer utilities
 // ---------------------------------------------------------------------------
 
+/// `raw_text` value for a source line: empty unless tab expansion changes it.
+fn raw_if_tabbed(line: &str) -> SharedString {
+    if line.contains('\t') {
+        SharedString::from(line)
+    } else {
+        SharedString::default()
+    }
+}
+
+/// The line as it belongs in the file (tabs not expanded).
+pub fn real_text(row: &PaneLineData) -> &str {
+    if row.raw_text.is_empty() {
+        row.text.as_str()
+    } else {
+        row.raw_text.as_str()
+    }
+}
+
+/// Tab width `row.text` was expanded with. Only valid when `raw_text` is set.
+fn row_tab_width(row: &PaneLineData) -> usize {
+    let tabs = row.raw_text.matches('\t').count();
+    let others = row.raw_text.chars().count() - tabs;
+    row.text.chars().count().saturating_sub(others) / tabs.max(1)
+}
+
+/// Store `raw` as the row's content and derive the displayed text from it.
+fn set_row_raw(row: &mut PaneLineData, raw: &str, tab_width: usize) {
+    row.text = SharedString::from(expand_tabs(raw, tab_width));
+    row.raw_text = raw_if_tabbed(raw);
+}
+
+/// Apply an edit made on the displayed (tab-expanded) text, keeping the tabs
+/// that lie entirely within the unchanged head and tail of the line.
+pub fn set_row_text(row: &mut PaneLineData, new_text: &str) {
+    if row.raw_text.is_empty() {
+        row.text = SharedString::from(new_text);
+        return;
+    }
+    let raw = row.raw_text.as_str();
+    let width = row_tab_width(row);
+    let old: Vec<char> = row.text.chars().collect();
+    let new: Vec<char> = new_text.chars().collect();
+    let shorter = old.len().min(new.len());
+    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let suffix = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+
+    let merge = |prefix: usize, suffix: usize| {
+        let char_width = |c: char| if c == '\t' { width } else { 1 };
+        let (mut head_end, mut head_cols) = (0, 0);
+        for c in raw.chars() {
+            if head_cols + char_width(c) > prefix {
+                break;
+            }
+            head_cols += char_width(c);
+            head_end += c.len_utf8();
+        }
+        let (mut tail_start, mut tail_cols) = (raw.len(), 0);
+        for c in raw.chars().rev() {
+            if tail_cols + char_width(c) > suffix {
+                break;
+            }
+            tail_cols += char_width(c);
+            tail_start -= c.len_utf8();
+        }
+        let middle: String = new[head_cols..new.len() - tail_cols].iter().collect();
+        format!("{}{}{}", &raw[..head_end], middle, &raw[tail_start..])
+    };
+    // Why not 接頭辞優先だけ: 空白の並びでは接頭辞がタブを途中で切り、末尾側に
+    // 残せるはずのタブ (行分割の後半など) が落ちるため、多く残る方を採る。
+    let head_first = merge(prefix, suffix.min(shorter - prefix));
+    let tail_first = merge(prefix.min(shorter - suffix), suffix);
+    let tabs = |s: &str| s.matches('\t').count();
+    let merged = if tabs(&tail_first) > tabs(&head_first) {
+        tail_first
+    } else {
+        head_first
+    };
+    set_row_raw(row, &merged, width);
+}
+
 /// Extract real (non-ghost) line texts from a PaneBuffer, joined with newlines.
 /// Returns the empty string only when the buffer has zero real lines.
 pub fn extract_real_lines(buffer: &PaneBuffer) -> String {
@@ -453,7 +550,7 @@ pub fn extract_real_lines(buffer: &PaneBuffer) -> String {
     for i in 0..model.row_count() {
         if let Some(row) = model.row_data(i) {
             if !row.is_ghost {
-                lines.push(row.text.to_string());
+                lines.push(real_text(&row).to_string());
             }
         }
     }
@@ -469,10 +566,33 @@ pub fn extract_real_lines(buffer: &PaneBuffer) -> String {
 pub fn sync_pane_row_text(buffer: &Option<PaneBuffer>, row_idx: usize, new_text: &str) {
     if let Some(buf) = buffer {
         if let Some(mut row) = buf.model.row_data(row_idx) {
-            row.text = SharedString::from(new_text);
+            set_row_text(&mut row, new_text);
             buf.model.set_row_data(row_idx, row);
         }
     }
+}
+
+/// Run a text replacement on a single PaneBuffer row.
+pub fn replace_pane_row(
+    buffer: &Option<PaneBuffer>,
+    row_idx: usize,
+    replace: impl Fn(&str) -> String,
+) {
+    let Some(buf) = buffer else { return };
+    let Some(mut row) = buf.model.row_data(row_idx) else {
+        return;
+    };
+    let new_text = replace(&row.text);
+    // Why not set_row_text だけ: 一致が複数あると、間のタブが落ちる。
+    // 展開前の本文への置換が表示上の置換と一致するなら、そちらを使う。
+    let raw_replaced = (!row.raw_text.is_empty())
+        .then(|| (replace(&row.raw_text), row_tab_width(&row)))
+        .filter(|(raw, width)| expand_tabs(raw, *width) == new_text);
+    match raw_replaced {
+        Some((raw, width)) => set_row_raw(&mut row, &raw, width),
+        None => set_row_text(&mut row, &new_text),
+    }
+    buf.model.set_row_data(row_idx, row);
 }
 
 /// Split `text` at a TextInput cursor byte offset, clamped to the text and
@@ -921,5 +1041,67 @@ mod tests {
         assert_eq!(split_at_cursor("あいう", 4), ("あ", "いう"));
         assert_eq!(split_at_cursor("abc", 99), ("abc", ""));
         assert_eq!(split_at_cursor("abc", -1), ("", "abc"));
+    }
+
+    fn tabbed_row(raw: &str) -> PaneLineData {
+        let mut row = ghost_pane_line(-1);
+        set_row_raw(&mut row, raw, 4);
+        row
+    }
+
+    /// 編集後の (展開前, 表示) を返し、両者の不変条件も確かめる。
+    fn edited(raw: &str, new_text: &str) -> String {
+        let mut row = tabbed_row(raw);
+        set_row_text(&mut row, new_text);
+        assert_eq!(row.text.as_str(), new_text);
+        assert_eq!(expand_tabs(real_text(&row), 4), new_text);
+        real_text(&row).to_string()
+    }
+
+    // What: 行頭のタブは、後ろを編集しても残る。
+    #[test]
+    fn set_row_text_keeps_leading_tab() {
+        assert_eq!(edited("\tfoo", "    foobar"), "\tfoobar");
+        assert_eq!(edited("\tfoo", "    fo"), "\tfo");
+    }
+
+    // What: 途中のタブは、その前後を編集しても残る。
+    #[test]
+    fn set_row_text_keeps_inner_tab() {
+        assert_eq!(edited("a\tb", "xa    b"), "xa\tb");
+        assert_eq!(edited("a\tb", "a    bc"), "a\tbc");
+    }
+
+    // What: 空白とタブが混在しても、それぞれが元のまま残る。
+    #[test]
+    fn set_row_text_keeps_mixed_spaces_and_tabs() {
+        assert_eq!(edited("  \t x", "       y"), "  \t y");
+        // 空白の削除で、後ろのタブを空白に化けさせない
+        assert_eq!(edited(" \tx", "    x"), "\tx");
+        // 行分割の後半
+        assert_eq!(edited("    \tfoo", "    foo"), "\tfoo");
+    }
+
+    // What: 展開されたタブの途中を削ると、そのタブだけが空白になる。
+    #[test]
+    fn set_row_text_turns_partially_deleted_tab_into_spaces() {
+        assert_eq!(edited("\tfoo\tbar", "   foo    bar"), "   foo\tbar");
+        assert_eq!(edited("\t\tfoo", "       foo"), "\t   foo");
+    }
+
+    // What: マルチバイト文字を含む行でも文字境界を壊さず、タブが残る。
+    #[test]
+    fn set_row_text_handles_multibyte() {
+        assert_eq!(edited("あ\tいう", "あ    いえ"), "あ\tいえ");
+        assert_eq!(edited("\t日本", "    本"), "\t本");
+    }
+
+    // What: 全文を置き換えるとタブは残らず、raw_text は空になる。
+    #[test]
+    fn set_row_text_full_replacement_clears_raw_text() {
+        let mut row = tabbed_row("\tfoo");
+        set_row_text(&mut row, "bar");
+        assert_eq!(real_text(&row), "bar");
+        assert!(row.raw_text.is_empty());
     }
 }

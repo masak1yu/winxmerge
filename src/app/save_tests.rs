@@ -120,3 +120,101 @@ fn three_way_keeps_mixed_eol_of_left_pane() {
     save_three_way_pane(&window, &mut state, 0);
     assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), MIXED);
 }
+
+const TABBED: &str = "\tif x {\n\t\ty();\t// z\n\t}\nend\n";
+
+#[test]
+fn saving_untouched_tabbed_file_keeps_bytes() {
+    // What: タブ入りファイルは開いてそのまま保存してもバイト列が変わらない。
+    let (window, mut state, dir) = open_pair("tab-same", "txt", TABBED, TABBED);
+    save_file(&window, &mut state, true);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), TABBED);
+}
+
+#[test]
+fn editing_another_line_keeps_tabs() {
+    // What: 別の行を編集して保存しても、他の行のタブは残る。
+    let (window, mut state, dir) = open_pair("tab-other", "txt", TABBED, TABBED);
+    edit_line(&window, &mut state, 3, "END", true);
+    save_file(&window, &mut state, true);
+    assert_eq!(
+        fs::read_to_string(dir.join("l.txt")).unwrap(),
+        "\tif x {\n\t\ty();\t// z\n\t}\nEND\n"
+    );
+}
+
+#[test]
+fn editing_end_of_tabbed_line_keeps_indent() {
+    // What: タブ行の末尾を編集しても、行頭と途中のタブは残る。
+    let (window, mut state, dir) = open_pair("tab-tail", "txt", TABBED, TABBED);
+    edit_line(&window, &mut state, 1, "        y();    // zz", true);
+    save_file(&window, &mut state, true);
+    assert_eq!(
+        fs::read_to_string(dir.join("l.txt")).unwrap(),
+        "\tif x {\n\t\ty();\t// zz\n\t}\nend\n"
+    );
+}
+
+#[test]
+fn copy_block_keeps_tabs() {
+    // What: 差分ブロックを右へコピーして保存すると、コピーした行のタブが残る。
+    let (window, mut state, dir) = open_pair("tab-copy", "txt", TABBED, "\tif x {\n\t}\nend\n");
+    copy_to_right(&window, &mut state, 0);
+    save_file(&window, &mut state, false);
+    assert_eq!(fs::read_to_string(dir.join("r.txt")).unwrap(), TABBED);
+}
+
+const OTHER_BODY: &str = "\tif x {\n\t\tother();\n\t}\nend\n";
+
+#[test]
+fn copy_selection_to_right_keeps_tabs() {
+    // What: 選択行を右へコピーして保存すると、コピーした行のタブが残る。
+    let (window, mut state, dir) = open_pair("tab-sel-r", "txt", TABBED, OTHER_BODY);
+    set_row_selection(&window, &mut state, 1, false);
+    copy_selection_to_right(&window, &mut state);
+    save_file(&window, &mut state, false);
+    assert_eq!(fs::read_to_string(dir.join("r.txt")).unwrap(), TABBED);
+}
+
+#[test]
+fn copy_selection_to_left_keeps_tabs() {
+    // What: 選択行を左へコピーして保存すると、コピーした行のタブが残る。
+    let (window, mut state, dir) = open_pair("tab-sel-l", "txt", OTHER_BODY, TABBED);
+    set_row_selection(&window, &mut state, 1, false);
+    copy_selection_to_left(&window, &mut state);
+    save_file(&window, &mut state, true);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), TABBED);
+}
+
+#[test]
+fn splitting_tabbed_line_keeps_tabs() {
+    // What: 行の途中で Enter しても、前半と後半の両方のタブが残る。
+    let (window, mut state, dir) = open_pair("tab-split", "txt", "\t\ta\tb\n", "\t\ta\tb\n");
+    insert_line_after(&window, &mut state, 0, true, 4);
+    save_file(&window, &mut state, true);
+    assert_eq!(
+        fs::read_to_string(dir.join("l.txt")).unwrap(),
+        "\t\n\ta\tb\n"
+    );
+}
+
+#[test]
+fn replace_keeps_tabs_between_matches() {
+    // What: 1 行に複数の一致がある置換でも、一致の間のタブは残る。
+    let text = "foo\tfoo\n";
+    let (window, mut state, dir) = open_pair("tab-replace", "txt", text, text);
+    search_text(&window, &mut state, "foo");
+    replace_all_text(&window, &mut state, "foo", "bar");
+    save_file(&window, &mut state, true);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), "bar\tbar\n");
+}
+
+#[test]
+fn undo_keeps_tabs() {
+    // What: 編集を Undo して保存すると、元のバイト列に戻る。
+    let (window, mut state, dir) = open_pair("tab-undo", "txt", TABBED, TABBED);
+    edit_line(&window, &mut state, 1, "changed", true);
+    undo(&window, &mut state);
+    save_file(&window, &mut state, true);
+    assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), TABBED);
+}

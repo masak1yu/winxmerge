@@ -49,6 +49,7 @@ pub fn new_blank_text_3way(window: &MainWindow, state: &mut AppState) {
     let blank_pane_row = PaneLineData {
         line_no: SharedString::from("1"),
         text: SharedString::from(""),
+        raw_text: SharedString::default(),
         is_ghost: false,
         status: 0,
         diff_index: -1,
@@ -447,14 +448,11 @@ fn resolve_conflict_copy_to_base(
             continue;
         }
 
-        let (src_is_ghost, src_text) = if use_left {
-            (lr.is_ghost, lr.text.clone())
-        } else {
-            (rr.is_ghost, rr.text.clone())
-        };
+        let src = if use_left { &lr } else { &rr };
 
-        if !src_is_ghost {
-            mr.text = src_text;
+        if !src.is_ghost {
+            mr.text = src.text.clone();
+            mr.raw_text = src.raw_text.clone();
             if mr.is_ghost {
                 // Convert ghost to real line in middle pane
                 mr.is_ghost = false;
@@ -640,14 +638,14 @@ pub fn three_way_insert_line_after(
         1 => &tab.middle_buffer,
         _ => &tab.right_buffer,
     };
-    let text = target_buf
+    let mut tail_row = target_buf
         .as_ref()
         .and_then(|b| b.model.row_data(row_index as usize))
-        .map(|r| r.text)
-        .unwrap_or_default();
+        .unwrap_or_else(|| ghost_pane_line(-1));
+    let text = tail_row.text.clone();
     let (head, tail) = split_at_cursor(&text, byte_offset);
     sync_pane_row_text(target_buf, row_index as usize, head);
-    let tail = SharedString::from(tail);
+    set_row_text(&mut tail_row, tail);
 
     // 1=LeftChanged, 3=BothChanged(base), 2=RightChanged
     let status = match pane {
@@ -668,7 +666,12 @@ pub fn three_way_insert_line_after(
                 SharedString::default()
             },
             text: if is_target {
-                tail.clone()
+                tail_row.text.clone()
+            } else {
+                SharedString::default()
+            },
+            raw_text: if is_target {
+                tail_row.raw_text.clone()
             } else {
                 SharedString::default()
             },

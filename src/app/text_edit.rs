@@ -305,21 +305,22 @@ pub fn insert_line_after(
 
     push_undo_snapshot(state);
 
-    let tail = {
+    let tail_row = {
         let tab = state.current_tab();
         let buf = if is_left {
             &tab.left_buffer
         } else {
             &tab.right_buffer
         };
-        let text = buf
+        let mut row = buf
             .as_ref()
             .and_then(|b| b.model.row_data(line_index as usize))
-            .map(|r| r.text)
-            .unwrap_or_default();
+            .unwrap_or_else(|| ghost_pane_line(-1));
+        let text = row.text.clone();
         let (head, tail) = split_at_cursor(&text, byte_offset);
         sync_pane_row_text(buf, line_index as usize, head);
-        SharedString::from(tail)
+        set_row_text(&mut row, tail);
+        row
     };
 
     let insert_at = (line_index + 1) as usize;
@@ -332,7 +333,8 @@ pub fn insert_line_after(
     };
     let real_row = PaneLineData {
         line_no: SharedString::from("?"),
-        text: tail,
+        text: tail_row.text,
+        raw_text: tail_row.raw_text,
         is_ghost: false,
         status,
         diff_index: -1,
@@ -345,6 +347,7 @@ pub fn insert_line_after(
     let ghost_row = PaneLineData {
         line_no: SharedString::from(""),
         text: SharedString::from(""),
+        raw_text: SharedString::default(),
         is_ghost: true,
         status: STATUS_EQUAL,
         diff_index: -1,
@@ -536,7 +539,7 @@ pub fn copy_current_line_text(window: &MainWindow, state: &AppState, is_left: bo
     };
     if let Some(b) = buf {
         if let Some(row) = b.model.row_data(pos) {
-            let text = row.text.to_string();
+            let text = real_text(&row).to_string();
             if let Ok(mut clipboard) = arboard::Clipboard::new() {
                 let _ = clipboard.set_text(&text);
                 let side = if is_left { "Left" } else { "Right" };
@@ -595,6 +598,7 @@ pub fn copy_selection_to_right(window: &MainWindow, state: &mut AppState) {
         if let (Some(lr), Some(mut rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
             if !lr.is_ghost && !rr.is_ghost && lr.status != STATUS_EQUAL {
                 rr.text = lr.text.clone();
+                rr.raw_text = lr.raw_text.clone();
                 rr.status = STATUS_EQUAL;
                 rb.model.set_row_data(i, rr);
                 // Also update left status
@@ -630,6 +634,7 @@ pub fn copy_selection_to_left(window: &MainWindow, state: &mut AppState) {
         if let (Some(mut lr), Some(rr)) = (lb.model.row_data(i), rb.model.row_data(i)) {
             if !lr.is_ghost && !rr.is_ghost && rr.status != STATUS_EQUAL {
                 lr.text = rr.text.clone();
+                lr.raw_text = rr.raw_text.clone();
                 lr.status = STATUS_EQUAL;
                 lb.model.set_row_data(i, lr);
                 // Also update right status
@@ -677,6 +682,7 @@ pub fn new_blank_text(window: &MainWindow, state: &mut AppState) {
         let blank_line = PaneLineData {
             line_no: SharedString::from("1"),
             text: SharedString::from(""),
+            raw_text: SharedString::default(),
             is_ghost: false,
             status: STATUS_EQUAL,
             diff_index: -1,
@@ -811,7 +817,7 @@ fn rebuild_after_block_copy(
         let in_target = s.diff_index == target_diff_index || d.diff_index == target_diff_index;
         let row = if in_target { s } else { d };
         if !row.is_ghost {
-            lines.push(row.text.to_string());
+            lines.push(real_text(&row).to_string());
         }
     }
     join_lines(&lines)
