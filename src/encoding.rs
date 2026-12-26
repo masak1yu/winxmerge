@@ -31,6 +31,24 @@ pub fn decode_file(bytes: &[u8]) -> (String, &'static str) {
     }
 }
 
+/// テキスト比較用の読み込み。単独の `\r` を `\r\n` にして行分割できるようにする (#88)。
+pub fn decode_text_file(bytes: &[u8]) -> (String, &'static str) {
+    let (text, name) = decode_file(bytes);
+    if !text.contains('\r') {
+        return (text, name);
+    }
+    // `\n` にしないのは、had_cr が消えて CR と LF のファイルが同一と判定されるため。
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '\r' && chars.peek() != Some(&'\n') {
+            out.push('\n');
+        }
+    }
+    (out, name)
+}
+
 fn try_bom(bytes: &[u8]) -> Option<(String, &'static str)> {
     // UTF-8 BOM
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
@@ -118,6 +136,15 @@ pub fn encode_text(text: &str, encoding_name: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decode_text_file_turns_lone_cr_into_crlf() {
+        // What: 単独の \r だけが \r\n になり、\r\n と \n は変わらない。
+        assert_eq!(
+            decode_text_file(b"a\rb\r\nc\nd\r\re\r").0,
+            "a\r\nb\r\nc\nd\r\n\r\ne\r\n"
+        );
+    }
 
     #[test]
     fn apply_eol_converts_only_crlf_and_cr() {

@@ -70,3 +70,15 @@ fn excel_tab_is_never_written() {
     collect_pending_saves(&window, &mut state);
     assert_eq!(fs::read_to_string(dir.join("l.txt")).unwrap(), "book");
 }
+
+#[test]
+fn cr_only_file_is_split_into_lines_and_saved_unchanged() {
+    // What: CR だけの改行のファイルが行ごとに分割され、保存してもバイト列が変わらない。
+    let (window, mut state, dir) = open_pair("cr", "txt", "a\rb\rc\r", "a\rx\rc\r");
+    let buf = state.current_tab().left_buffer.as_ref().unwrap();
+    assert_eq!(extract_real_lines(buf), "a\nb\nc\n");
+    state.current_tab_mut().has_unsaved_changes = true;
+    collect_pending_saves(&window, &mut state);
+    assert_eq!(fs::read(dir.join("l.txt")).unwrap(), b"a\rb\rc\r");
+    assert_eq!(fs::read(dir.join("r.txt")).unwrap(), b"a\rx\rc\r");
+}

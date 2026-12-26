@@ -136,9 +136,9 @@ pub fn run_three_way_diff(window: &MainWindow, state: &mut AppState) {
         return;
     }
 
-    let (base_text, base_enc) = decode_file(&base_bytes);
-    let (left_text, left_enc) = decode_file(&left_bytes);
-    let (right_text, right_enc) = decode_file(&right_bytes);
+    let (base_text, base_enc) = decode_text_file(&base_bytes);
+    let (left_text, left_enc) = decode_text_file(&left_bytes);
+    let (right_text, right_enc) = decode_text_file(&right_bytes);
 
     let diff_options = state.current_tab().diff_options.clone();
     let result =

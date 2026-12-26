@@ -88,8 +88,8 @@ pub fn run_diff(window: &MainWindow, state: &mut AppState) {
         return;
     }
 
-    let (left_text, left_enc) = decode_file(&left_bytes);
-    let (right_text, right_enc) = decode_file(&right_bytes);
+    let (left_text, left_enc) = decode_text_file(&left_bytes);
+    let (right_text, right_enc) = decode_text_file(&right_bytes);
 
     let tab = state.current_tab_mut();
     tab.left_encoding = left_enc.to_string();
@@ -643,7 +643,7 @@ pub fn compare_clipboard_as_left(window: &MainWindow, state: &mut AppState) {
         if let Some(rp) = tab.right_path.clone() {
             match read_file_or_report(window, &rp) {
                 Some(bytes) => {
-                    let (t, _) = crate::encoding::decode_file(&bytes);
+                    let (t, _) = crate::encoding::decode_text_file(&bytes);
                     t
                 }
                 None => return,
@@ -688,7 +688,7 @@ pub fn compare_clipboard_as_right(window: &MainWindow, state: &mut AppState) {
         if let Some(lp) = tab.left_path.clone() {
             match read_file_or_report(window, &lp) {
                 Some(bytes) => {
-                    let (t, _) = crate::encoding::decode_file(&bytes);
+                    let (t, _) = crate::encoding::decode_text_file(&bytes);
                     t
                 }
                 None => return,
