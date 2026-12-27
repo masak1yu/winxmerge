@@ -58,6 +58,7 @@ pub(super) fn save_current_tab_from_window(window: &MainWindow, state: &mut AppS
     tab.diff_options.ignore_blank_lines = window.get_opt_ignore_blank_lines();
     tab.diff_options.ignore_eol = window.get_opt_ignore_eol();
     tab.diff_options.detect_moved_lines = window.get_opt_detect_moved_lines();
+    tab.diff_options.algorithm = DiffAlgorithm::from_index(window.get_opt_diff_algorithm());
     let lf = window.get_opt_line_filters().to_string();
     tab.diff_options.line_filters = lf
         .split('|')
@@ -191,6 +192,7 @@ fn restore_tab_diff_options(window: &MainWindow, tab: &TabState) {
     window.set_opt_ignore_blank_lines(tab.diff_options.ignore_blank_lines);
     window.set_opt_ignore_eol(tab.diff_options.ignore_eol);
     window.set_opt_detect_moved_lines(tab.diff_options.detect_moved_lines);
+    window.set_opt_diff_algorithm(tab.diff_options.algorithm as i32);
     let filters_str = tab.diff_options.line_filters.join("|");
     window.set_opt_line_filters(SharedString::from(filters_str));
     let sub_pats: Vec<&str> = tab

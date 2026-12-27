@@ -24,6 +24,9 @@ pub struct AppSettings {
     pub ignore_eol: bool,
     #[serde(default)]
     pub detect_moved_lines: bool,
+    // Line diff algorithm (DiffAlgorithm index, see diff::engine)
+    #[serde(default)]
+    pub diff_algorithm: i32,
 
     // View options
     #[serde(default)]
@@ -191,6 +194,7 @@ impl Default for AppSettings {
             ignore_blank_lines: false,
             ignore_eol: false,
             detect_moved_lines: true,
+            diff_algorithm: 0,
             show_toolbar: true,
             font_size: default_font_size(),
             tab_width: default_tab_width(),

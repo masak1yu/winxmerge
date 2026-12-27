@@ -238,6 +238,7 @@ CSV/TSVのセル単位比較・編集・保存と、Excel系フォーマット�
 - [自動] Ignore Blank Lines をONにして起動し、行の追加/削除だけでなく空行の有無が異なるファイルペアで、空行の違いが差分として表示されなくなることを確認する（`e2e::options::cli_ignore_options_reach_the_options_state`、`e2e::options::ignore_blank_lines_and_eol_from_options`）
 - [自動] Ignore EOL（改行コードを無視）をONにして、改行コードだけが異なる（CRLF/LF）2つのファイルを比較すると差分なしになる（`e2e::options::ignore_blank_lines_and_eol_from_options`）
 - [自動] 移動行検出のトグルをOFFにすると、3章で確認した移動行の青ハイライトが出なくなり、単純な追加+削除として表示される（`e2e::options::moved_line_detection_can_be_turned_off`）
+- [自動] Optionsの差分アルゴリズムを変えてApplyすると比較し直され、再起動後も残る（`e2e::options::diff_algorithm_choice_recompares_and_survives_a_restart`）
 - [自動] ここまでのフィルタ・差分オプションの設定値が、アプリを再起動しても保持されている（settings.jsonに保存されるため）（`e2e::options::applied_options_survive_a_restart`、`e2e::options::toolbar_toggles_survive_a_restart`）
 - [ ] 3-wayでは空行無視・行フィルタが無効である（既知の制限。自動化: 空行無視。`e2e::edit::three_way_ignores_the_ignore_blank_lines_option`）
 

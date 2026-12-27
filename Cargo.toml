@@ -1,6 +1,6 @@
 [package]
 name = "winxmerge"
-version = "0.55.0"
+version = "0.56.0"
 edition = "2024"
 
 [lib]
@@ -14,7 +14,7 @@ required-features = ["desktop"]
 
 [dependencies]
 slint = "1.15.1"
-similar = "2.6"
+similar = "3.3"
 regex = "1"
 encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }
@@ -55,6 +55,8 @@ objc2 = "0.5"
 
 # WASM-only dependencies
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# Without this feature the diff timeout calls std's Instant, which panics in browsers
+similar = { version = "3.3", features = ["wasm32_web_time"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
@@ -81,7 +83,7 @@ identifier = "io.github.masak1yu.winxmerge"
 icon = ["assets/icons/app-icon-32.png", "assets/icons/app-icon-64.png",
         "assets/icons/app-icon-128.png", "assets/icons/app-icon-256.png",
         "assets/icons/app-icon-512.png", "assets/icons/app-icon.icns"]
-version = "0.55.0"
+version = "0.56.0"
 copyright = "WinXMerge contributors"
 category = "Developer Tool"
 short_description = "Cross-platform file diff and merge tool"

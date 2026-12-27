@@ -1,4 +1,4 @@
-use similar::TextDiff;
+use similar::{Algorithm, TextDiff};
 
 use crate::diff::engine::{DiffOptions, normalize_text};
 
@@ -65,8 +65,15 @@ struct DiffBlock {
     status: ThreeWayStatus,
 }
 
+/// Why not `TextDiff::from_lines`: its default trades the shortest diff for speed.
+fn line_diff<'a>(old: &'a str, new: &'a str) -> TextDiff<'a, 'a, str> {
+    TextDiff::configure()
+        .algorithm(Algorithm::RawMyers)
+        .diff_lines(old, new)
+}
+
 /// Extract hunks from a TextDiff (old=base, new=file).
-fn extract_hunks(diff: &TextDiff<'_, '_, '_, str>) -> Vec<Hunk> {
+fn extract_hunks(diff: &TextDiff<'_, '_, str>) -> Vec<Hunk> {
     let mut hunks = Vec::new();
     for op in diff.ops() {
         let old = op.old_range();
@@ -130,8 +137,8 @@ pub fn compute_three_way_diff_with_options(
 
     // Step 1: Two pairwise 2-way diffs (base is "old" in both), run on the
     // normalized text so ignore-whitespace/case/eol take effect.
-    let left_diff = TextDiff::from_lines(&base_norm, &left_norm);
-    let right_diff = TextDiff::from_lines(&base_norm, &right_norm);
+    let left_diff = line_diff(&base_norm, &left_norm);
+    let right_diff = line_diff(&base_norm, &right_norm);
 
     let left_hunks = extract_hunks(&left_diff);
     let right_hunks = extract_hunks(&right_diff);

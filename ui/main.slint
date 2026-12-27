@@ -447,6 +447,7 @@ export component MainWindow inherits Window {
     in-out property <bool> opt-ignore-whitespace-all: false;
     in-out property <bool> opt-ignore-eol: false;
     in-out property <bool> opt-detect-moved-lines: true;
+    in-out property <int> opt-diff-algorithm: 0;
     in-out property <bool> opt-show-line-numbers: true;
     in-out property <bool> opt-word-wrap: false;
     in-out property <bool> opt-syntax-highlighting: true;
@@ -2238,6 +2239,7 @@ export component MainWindow inherits Window {
         opt-ignore-blank-lines <=> root.opt-ignore-blank-lines;
         opt-ignore-eol <=> root.opt-ignore-eol;
         opt-detect-moved-lines <=> root.opt-detect-moved-lines;
+        opt-diff-algorithm <=> root.opt-diff-algorithm;
         opt-show-line-numbers <=> root.opt-show-line-numbers;
         opt-word-wrap <=> root.opt-word-wrap;
         opt-syntax-highlighting <=> root.opt-syntax-highlighting;
