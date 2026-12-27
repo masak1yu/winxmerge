@@ -8,6 +8,7 @@ pub fn apply_options(window: &MainWindow, state: &mut AppState, settings: &mut A
     settings.ignore_blank_lines = window.get_opt_ignore_blank_lines();
     settings.ignore_eol = window.get_opt_ignore_eol();
     settings.detect_moved_lines = window.get_opt_detect_moved_lines();
+    settings.diff_algorithm = window.get_opt_diff_algorithm();
     settings.show_line_numbers = window.get_opt_show_line_numbers();
     settings.word_wrap = window.get_opt_word_wrap();
     settings.syntax_highlighting = window.get_opt_syntax_highlighting();
@@ -105,6 +106,7 @@ pub fn apply_options(window: &MainWindow, state: &mut AppState, settings: &mut A
     tab.diff_options.ignore_blank_lines = settings.ignore_blank_lines;
     tab.diff_options.ignore_eol = settings.ignore_eol;
     tab.diff_options.detect_moved_lines = settings.detect_moved_lines;
+    tab.diff_options.algorithm = DiffAlgorithm::from_index(settings.diff_algorithm);
     tab.diff_options.line_filters = settings.line_filters.clone();
     tab.diff_options.substitution_filters = settings
         .substitution_filters

@@ -378,6 +378,12 @@ msgstr "改行コードの違いを無視 (CR/LF)"
 msgid "Detect moved lines"
 msgstr "移動した行を検出"
 
+msgid "Diff algorithm (2-way text):"
+msgstr "差分アルゴリズム（2-wayテキスト）:"
+
+msgid "Automatic"
+msgstr "自動"
+
 msgid "Editor"
 msgstr "エディタ"
 

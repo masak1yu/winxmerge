@@ -8,7 +8,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::archive::{compare_zip_archives, is_zip_bytes, is_zip_path};
 use crate::csv::{compare_csv_full, compare_csv_full_3way, is_csv_path};
-use crate::diff::engine::{DiffOptions, compute_diff_with_options};
+use crate::diff::engine::{DiffAlgorithm, DiffOptions, compute_diff_with_options};
 use crate::diff::folder::{CompareMethod, FolderCompareOptions, compare_folders_with_options};
 use crate::diff::three_way::compute_three_way_diff_with_options;
 use crate::encoding::{

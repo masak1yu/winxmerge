@@ -22,7 +22,18 @@ Settings are accessed via **Edit → Options...** and persisted to `~/.config/wi
 | Ignore blank lines | Skip empty lines in diff |
 | Ignore line endings | Ignore CR/LF differences |
 | Moved line detection | Detect and highlight moved lines |
+| Diff algorithm | How lines are matched in 2-way text comparison (see below) |
 | Syntax highlighting | Enable/disable tree-sitter highlighting |
+
+### Diff algorithm
+
+Applies to 2-way text comparison only. Every choice is correct; they differ in how changes are grouped.
+
+- **Automatic** (default): Myers, or Patience for files over 10,000 lines
+- **Myers**: the shortest diff
+- **Patience**: lines up unique lines first; often easier to read when blocks were moved or rewritten
+- **LCS**: keeps the largest number of matching lines, using more memory. Myers is used instead when the changed region is very large (about 7,000 × 7,000 lines)
+- **Histogram**: like Patience, but also uses rare repeated lines
 
 ## Filters
 

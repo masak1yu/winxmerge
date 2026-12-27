@@ -10,6 +10,8 @@ export component OptionsDialog inherits Rectangle {
     in-out property <bool> opt-ignore-blank-lines: false;
     in-out property <bool> opt-ignore-eol: false;
     in-out property <bool> opt-detect-moved-lines: true;
+    // 0=Auto, 1=Myers, 2=Patience, 3=LCS, 4=Histogram
+    in-out property <int> opt-diff-algorithm: 0;
 
     // View options
     in-out property <bool> opt-show-line-numbers: true;
@@ -177,6 +179,21 @@ export component OptionsDialog inherits Rectangle {
                     text: @tr("Detect moved lines");
                     checked: root.opt-detect-moved-lines;
                     toggled => { root.opt-detect-moved-lines = self.checked; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: @tr("Diff algorithm (2-way text):");
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    diff-algorithm-select := ComboBox {
+                        width: 180px;
+                        model: [@tr("Automatic"), "Myers", "Patience", "LCS", "Histogram"];
+                        current-index: root.opt-diff-algorithm;
+                        selected(val) => { root.opt-diff-algorithm = self.current-index; }
+                    }
                 }
 
                 Rectangle { height: 8px; }

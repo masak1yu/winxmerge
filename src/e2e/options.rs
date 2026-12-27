@@ -165,3 +165,55 @@ fn cli_ignore_options_reach_the_options_state() {
     assert!(app.window.get_opt_ignore_eol());
     assert_eq!(diff_count(&app), 0);
 }
+
+#[test]
+fn diff_algorithm_choice_recompares_and_survives_a_restart() {
+    // What: Options でアルゴリズムを選んで Apply すると比較し直され、起動し直しても同じ結果になる。
+    let mut app = open("opt-algorithm", "a\ne\na\ne\nd\nc\ne\n", "c\ne\nb\nd\nd\n");
+    assert_eq!(diff_count(&app), 3);
+    open_options(&app);
+    app.click_id("OptionsDialog::diff-algorithm-select");
+    // 自動 → Myers → Patience
+    app.press(&[], Key::DownArrow);
+    app.press(&[], Key::DownArrow);
+    app.press(&[], Key::Return);
+    assert_eq!(app.window.get_opt_diff_algorithm(), 2);
+    apply(&app);
+    assert_eq!(diff_count(&app), 2);
+    app.restart(&["l.txt", "r.txt"]);
+    assert_eq!(app.window.get_opt_diff_algorithm(), 2);
+    assert_eq!(diff_count(&app), 2);
+}
+
+#[test]
+fn changing_the_diff_algorithm_keeps_unsaved_edits() {
+    // What: 未保存の編集があるままアルゴリズムを変えても、編集は消えず保存できる。
+    let app = open("opt-algorithm-dirty", "a\nb\n", "a\nc\n");
+    app.click_line(Pane::Left, "a");
+    app.press(&[], Key::End);
+    app.type_text("!");
+    open_options(&app);
+    app.window.set_opt_diff_algorithm(4);
+    apply(&app);
+    assert_eq!(app.text(Pane::Left), "a!\nb\n");
+    app.press(&[Key::Control], 's');
+    assert_eq!(app.file("l.txt"), "a!\nb\n");
+}
+
+#[test]
+fn diff_algorithm_is_kept_per_tab() {
+    // What: アルゴリズムは他の比較設定と同じくタブごとで、切り替えて戻っても残る。
+    let app = open("opt-algorithm-tab", "a\n", "b\n");
+    app.window.set_opt_diff_algorithm(2);
+    app.window.invoke_apply_options();
+    app.settle();
+    app.window.invoke_new_tab();
+    app.settle();
+    app.window.set_opt_diff_algorithm(4);
+    app.window.invoke_switch_tab(0);
+    app.settle();
+    assert_eq!(app.window.get_opt_diff_algorithm(), 2);
+    app.window.invoke_switch_tab(1);
+    app.settle();
+    assert_eq!(app.window.get_opt_diff_algorithm(), 4);
+}

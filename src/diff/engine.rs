@@ -11,6 +11,72 @@ const LARGE_FILE_THRESHOLD: usize = 10_000;
 const DIFF_TIMEOUT: Duration = Duration::from_secs(5);
 /// Skip per-pair word diff above this total line count to avoid O(N²) slowdown
 const WORD_DIFF_LINE_LIMIT: usize = 20_000;
+/// LCS table size (changed lines left × right) above which Myers is used instead.
+/// `similar` spends 4 bytes per cell, so this keeps the table under ~200 MB.
+const LCS_MAX_CELLS: usize = 50_000_000;
+
+/// Line diff algorithm. Declaration order matches the Options dialog ComboBox index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiffAlgorithm {
+    /// Myers, or Patience above `LARGE_FILE_THRESHOLD` lines.
+    #[default]
+    Auto,
+    Myers,
+    Patience,
+    Lcs,
+    Histogram,
+}
+
+impl DiffAlgorithm {
+    /// Maps a ComboBox index / settings value; out-of-range falls back to Auto.
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Myers,
+            2 => Self::Patience,
+            3 => Self::Lcs,
+            4 => Self::Histogram,
+            _ => Self::Auto,
+        }
+    }
+
+    /// `line_count` is the longer side of the original files; `left` / `right` are the
+    /// normalized texts actually compared.
+    fn resolve(self, line_count: usize, left: &str, right: &str) -> Algorithm {
+        match self {
+            Self::Auto => {
+                if line_count > LARGE_FILE_THRESHOLD {
+                    Algorithm::Patience
+                } else {
+                    Algorithm::RawMyers
+                }
+            }
+            // Why not Algorithm::Myers: since similar 3.2 it no longer gives the shortest diff.
+            Self::Myers => Algorithm::RawMyers,
+            Self::Patience => Algorithm::Patience,
+            // Why not DIFF_TIMEOUT alone: the table can reach gigabytes before it
+            // fires, and then every line is reported as changed. Myers finds an
+            // equally short diff.
+            Self::Lcs if lcs_cells(left, right) > LCS_MAX_CELLS => Algorithm::RawMyers,
+            Self::Lcs => Algorithm::Lcs,
+            Self::Histogram => Algorithm::Histogram,
+        }
+    }
+}
+
+/// Size of the table LCS builds: it only covers what the common head and tail leave.
+fn lcs_cells(left: &str, right: &str) -> usize {
+    let left: Vec<&str> = left.lines().collect();
+    let right: Vec<&str> = right.lines().collect();
+    let head = left.iter().zip(&right).take_while(|(l, r)| l == r).count();
+    let (left, right) = (&left[head..], &right[head..]);
+    let tail = left
+        .iter()
+        .rev()
+        .zip(right.iter().rev())
+        .take_while(|(l, r)| l == r)
+        .count();
+    (left.len() - tail).saturating_mul(right.len() - tail)
+}
 
 #[derive(Debug, Clone)]
 pub struct DiffOptions {
@@ -24,6 +90,7 @@ pub struct DiffOptions {
     pub ignore_blank_lines: bool,
     pub ignore_eol: bool,
     pub detect_moved_lines: bool,
+    pub algorithm: DiffAlgorithm,
     /// Line filter: regex patterns to exclude matching lines from comparison
     pub line_filters: Vec<String>,
     /// Substitution filters: (pattern, replacement) pairs applied before comparison
@@ -39,6 +106,7 @@ impl Default for DiffOptions {
             ignore_blank_lines: false,
             ignore_eol: false,
             detect_moved_lines: true,
+            algorithm: DiffAlgorithm::Auto,
             line_filters: Vec::new(),
             substitution_filters: Vec::new(),
         }
@@ -57,16 +125,14 @@ pub fn compute_diff_with_options(
     let left_orig_lines: Vec<&str> = left_text.lines().collect();
     let right_orig_lines: Vec<&str> = right_text.lines().collect();
 
-    // Use faster algorithm for large files
     let line_count = left_orig_lines.len().max(right_orig_lines.len());
-    let algorithm = if line_count > LARGE_FILE_THRESHOLD {
-        Algorithm::Patience
-    } else {
-        Algorithm::RawMyers
-    };
 
     let diff = TextDiff::configure()
-        .algorithm(algorithm)
+        .algorithm(
+            options
+                .algorithm
+                .resolve(line_count, &left_normalized, &right_normalized),
+        )
         .timeout(DIFF_TIMEOUT)
         .diff_lines(&left_normalized, &right_normalized);
     let mut lines = Vec::new();
@@ -461,6 +527,68 @@ fn orig_line(orig_lines: &[&str], map: &[usize], norm_idx: u32) -> (String, u32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn diff_with(algorithm: DiffAlgorithm, left: &str, right: &str) -> DiffResult {
+        let options = DiffOptions {
+            algorithm,
+            ..Default::default()
+        };
+        compute_diff_with_options(left, right, &options)
+    }
+
+    #[test]
+    fn each_algorithm_index_groups_changes_its_own_way() {
+        // What: 選択肢ごとに差分のまとまり方が変わり、範囲外の値は自動になる。
+        let pairs = [
+            ("a\ne\na\ne\nd\nc\ne\n", "c\ne\nb\nd\nd\n"),
+            ("d\nc\ne\nd\n", "b\nd\nd\nc\n"),
+            ("c\nd\nd\ne\nd\nc\n", "d\nc\nc\nc\nb\nb\n"),
+        ];
+        let counts = |index: i32| {
+            pairs.map(|(l, r)| diff_with(DiffAlgorithm::from_index(index), l, r).diff_count)
+        };
+        assert_eq!(counts(0), [3, 2, 3], "auto");
+        assert_eq!(counts(1), [3, 2, 3], "myers");
+        assert_eq!(counts(2), [2, 2, 3], "patience");
+        assert_eq!(counts(3), [2, 3, 3], "lcs");
+        assert_eq!(counts(4), [2, 2, 2], "histogram");
+        assert_eq!(counts(5), counts(0));
+        assert_eq!(counts(-1), counts(0));
+    }
+
+    #[test]
+    fn auto_switches_to_patience_only_above_the_threshold() {
+        // What: 自動は、元のファイルが 10,000 行を超えたときだけ Patience になる。
+        let resolve = |lines| DiffAlgorithm::Auto.resolve(lines, "", "");
+        assert_eq!(resolve(LARGE_FILE_THRESHOLD), Algorithm::RawMyers);
+        assert_eq!(resolve(LARGE_FILE_THRESHOLD + 1), Algorithm::Patience);
+    }
+
+    #[test]
+    fn lcs_keeps_the_longest_match_after_a_common_first_line() {
+        // What: 先頭に共通行があっても、LCS は一致する行を最大数（a, b, b）残す。
+        let r = diff_with(DiffAlgorithm::Lcs, "a\nd\nb\na\nb\n", "a\nc\nb\nb\nd\n");
+        let equal = r.lines.iter().filter(|l| l.status == LineStatus::Equal);
+        assert_eq!(equal.count(), 3);
+    }
+
+    #[test]
+    fn lcs_falls_back_to_myers_only_when_the_changed_region_is_huge() {
+        // What: LCS は変更範囲が大きすぎると Myers になる。共通の先頭と末尾は数えない。
+        let numbered =
+            |tag: &str, n: usize| -> String { (0..n).map(|i| format!("{tag}{i}\n")).collect() };
+        let resolve = |l: &str, r: &str| DiffAlgorithm::Lcs.resolve(0, l, r);
+        assert_eq!(
+            resolve(&numbered("l", 8_000), &numbered("r", 8_000)),
+            Algorithm::RawMyers
+        );
+        let common = numbered("c", 8_000);
+        let left = format!("{common}old\n{common}");
+        let right = format!("{common}new\n{common}");
+        assert_eq!(resolve(&left, &right), Algorithm::Lcs);
+        assert_eq!(resolve(&common, &common), Algorithm::Lcs);
+        assert_eq!(resolve("", &common), Algorithm::Lcs);
+    }
 
     #[test]
     fn test_equal_files() {

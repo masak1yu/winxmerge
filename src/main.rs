@@ -34,6 +34,8 @@ use std::fs;
 use std::rc::Rc;
 
 #[cfg(not(target_arch = "wasm32"))]
+use crate::diff::engine::DiffAlgorithm;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::encoding::encode_text;
 #[cfg(not(target_arch = "wasm32"))]
 use app::{
@@ -173,6 +175,7 @@ fn setup_app(
         window.set_opt_ignore_blank_lines(s.ignore_blank_lines);
         window.set_opt_ignore_eol(s.ignore_eol);
         window.set_opt_detect_moved_lines(s.detect_moved_lines);
+        window.set_opt_diff_algorithm(s.diff_algorithm);
         window.set_opt_show_line_numbers(s.show_line_numbers);
         window.set_opt_word_wrap(s.word_wrap);
         window.set_opt_syntax_highlighting(s.syntax_highlighting);
@@ -240,6 +243,7 @@ fn setup_app(
         tab.diff_options.ignore_blank_lines = s.ignore_blank_lines;
         tab.diff_options.ignore_eol = s.ignore_eol;
         tab.diff_options.detect_moved_lines = s.detect_moved_lines;
+        tab.diff_options.algorithm = DiffAlgorithm::from_index(s.diff_algorithm);
         tab.diff_options.line_filters = s.line_filters.clone();
         tab.diff_options.substitution_filters = s
             .substitution_filters
