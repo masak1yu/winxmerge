@@ -32,7 +32,7 @@ fn fetcher() -> update::Fetch {
 pub fn start_update_check(
     window: &MainWindow,
     timer: &Rc<slint::Timer>,
-    #[cfg(target_os = "macos")] state: &Rc<std::cell::RefCell<AppState>>,
+    #[cfg(unix)] state: &Rc<std::cell::RefCell<AppState>>,
 ) {
     window.set_update_can_install(false);
     window.set_update_blocker(0);
@@ -48,7 +48,7 @@ pub fn start_update_check(
 
     let window_weak = window.as_weak();
     let timer_weak = Rc::downgrade(timer);
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     let state = state.clone();
     timer.start(
         slint::TimerMode::Repeated,
@@ -63,7 +63,7 @@ pub fn start_update_check(
                 timer.stop();
             }
             if let Some(window) = window_weak.upgrade() {
-                #[cfg(target_os = "macos")]
+                #[cfg(unix)]
                 offer_install(&window, &mut state.borrow_mut(), &result);
                 show_result(&window, result);
             }

@@ -23,15 +23,15 @@ pub enum UpdateStatus {
     Available {
         version: String,
         notes: String,
-        /// アプリ内で更新するための配布ファイル。Linux は #111 で対応する。
-        #[cfg(target_os = "macos")]
+        /// アプリ内で更新するための配布ファイル
+        #[cfg(unix)]
         package: Option<Package>,
     },
     UpToDate,
 }
 
 /// 配布ファイルの大きさと、GitHub が計算した SHA-256。
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     pub size: u64,
@@ -39,7 +39,9 @@ pub struct Package {
 }
 
 #[cfg(target_os = "macos")]
-const PACKAGE_NAME: &str = "winxmerge-macos-aarch64.zip";
+pub const PACKAGE_NAME: &str = "winxmerge-macos-aarch64.zip";
+#[cfg(all(unix, not(target_os = "macos")))]
+pub const PACKAGE_NAME: &str = "winxmerge-linux-x86_64.tar.gz";
 
 pub type Fetch = std::sync::Arc<dyn Fn() -> Result<String, CheckError> + Send + Sync>;
 
@@ -67,12 +69,12 @@ pub fn check(
             .as_str()
             .unwrap_or_default()
             .replace("\r\n", "\n"),
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         package: find_package(&json),
     })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn find_package(release: &serde_json::Value) -> Option<Package> {
     let asset = release["assets"]
         .as_array()?
@@ -126,7 +128,7 @@ pub fn fetch_latest() -> Result<String, CheckError> {
 }
 
 /// `version` の配布ファイルを読む。応答に含まれる URL は使わない。
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub fn download(version: &str) -> Result<Box<dyn std::io::Read + Send>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(TIMEOUT))
@@ -163,28 +165,28 @@ mod tests {
         Ok(UpdateStatus::Available {
             version: version.into(),
             notes: notes.into(),
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             package: None,
         })
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     fn the_package_for_this_os_is_picked_with_its_digest() {
         // What: この OS の配布ファイルだけを選ぶ。SHA-256 が無いものは使わない。
         let package = |assets: &str| {
             let body = format!(r#"{{"assets":[{assets}]}}"#);
             find_package(&serde_json::from_str(&body).unwrap())
         };
-        let linux = r#"{"name":"winxmerge-linux-x86_64.tar.gz","size":1,"digest":"sha256:aa"}"#;
-        let mac = r#"{"name":"winxmerge-macos-aarch64.zip","size":2,"digest":"sha256:bb"}"#;
+        let other = r#"{"name":"winxmerge-windows-x86_64.zip","size":1,"digest":"sha256:aa"}"#;
+        let ours = format!(r#"{{"name":"{PACKAGE_NAME}","size":2,"digest":"sha256:bb"}}"#);
         let expected = Package {
             size: 2,
             sha256: "bb".into(),
         };
-        assert_eq!(package(&format!("{linux},{mac}")), Some(expected));
-        assert_eq!(package(linux), None);
-        assert_eq!(package(&mac.replace("\"sha256:bb\"", "null")), None);
+        assert_eq!(package(&format!("{other},{ours}")), Some(expected));
+        assert_eq!(package(other), None);
+        assert_eq!(package(&ours.replace("\"sha256:bb\"", "null")), None);
     }
 
     #[test]

@@ -19,7 +19,9 @@ Choose **Help → Check for Updates...** (v0.57.0 or later) to see whether a new
 
 On macOS (Apple Silicon, v0.58.0 or later), **Download and update** does this for you. The app checks the SHA-256, signature and notarization before replacing itself, and asks about unsaved changes before restarting. If the new version does not start, the previous one is next to it as `WinXMerge x.y.z (backup).app`; it is removed once the new version has started.
 
-This needs the app to be in a folder you can write to, such as Applications. If you opened it straight from the Downloads folder, move it first.
+On Linux (x86_64, v0.59.0 or later), **Download and update** replaces the `winxmerge` executable in the same way. The app checks the SHA-256 published by GitHub and that the new version runs on your system before replacing itself. The previous version is kept as `winxmerge-x.y.z.backup` until the new one has started. The Linux download is not signed, so these checks catch a damaged download but not a release that was itself tampered with.
+
+This needs the app to be in a folder you can write to, such as Applications on macOS or `~/.local/bin` on Linux. On macOS, if you opened it straight from the Downloads folder, move it first. If you installed it with a package manager, update it there.
 
 The app connects to GitHub only when you choose this menu item. It does not send your version number or any usage data.
 
