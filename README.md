@@ -212,6 +212,9 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 ### Keyboard Shortcuts Dialog
 - Help → Keyboard Shortcuts: scrollable reference of all shortcuts grouped by File / Navigation / Merge / View
 
+### Check for Updates
+- Help → Check for Updates...: asks GitHub for the latest release and shows its notes. It connects only when you choose the menu item
+
 ### Session Persistence Improvements
 - Tabs restored with encoding, EOL type, tab width, diff-only mode, status filter, and diff comments
 

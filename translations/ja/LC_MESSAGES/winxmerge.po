@@ -951,3 +951,31 @@ msgstr "プレビュー: "
 
 msgid "Tab"
 msgstr "タブ"
+
+# アップデートの確認 (#108)
+msgid "Check for Updates..."
+msgstr "アップデートを確認..."
+
+msgid "Check for Updates"
+msgstr "アップデートの確認"
+
+msgid "Checking..."
+msgstr "確認中..."
+
+msgid "Version {} is available (current: {})"
+msgstr "バージョン {} が利用できます（現在: {}）"
+
+msgid "You have the latest version ({})"
+msgstr "最新版です（{}）"
+
+msgid "Could not connect to GitHub"
+msgstr "GitHub に接続できませんでした"
+
+msgid "Too many requests. Please try again later"
+msgstr "問い合わせの回数が上限に達しました。しばらくしてから試してください"
+
+msgid "Could not read the response from GitHub"
+msgstr "GitHub の応答を読み取れませんでした"
+
+msgid "Open release page"
+msgstr "リリースページを開く"

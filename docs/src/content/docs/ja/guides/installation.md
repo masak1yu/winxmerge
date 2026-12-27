@@ -9,9 +9,15 @@ description: WinXMerge のインストール方法。
 
 | プラットフォーム | ファイル |
 |----------|------|
-| macOS (Apple Silicon) | `winxmerge-macos-aarch64.tar.gz` |
+| macOS (Apple Silicon) | `winxmerge-macos-aarch64.zip` |
 | Linux (x86_64) | `winxmerge-linux-x86_64.tar.gz` |
 | Windows (x86_64) | `winxmerge-windows-x86_64.zip` |
+
+## アップデート
+
+**Help → Check for Updates...**（アップデートを確認、v0.57.0 以降）で、新しい版があるかとリリースノートを確認できます。新しい版はリリースページからダウンロードし、古いものと入れ替えてください。
+
+GitHub に接続するのは、このメニューを選んだときだけです。使っている版の番号や利用状況は送りません。
 
 ## Web版
 

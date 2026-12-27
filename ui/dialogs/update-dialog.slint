@@ -1,0 +1,89 @@
+import { Button, Palette, TextEdit } from "std-widgets.slint";
+
+export component UpdateDialog inherits Rectangle {
+    // 0=checking, 1=available, 2=up to date, 3=network error, 4=rate limited, 5=unexpected response
+    in property <int> update-state;
+    in property <string> current-version;
+    in property <string> new-version;
+    // Release notes (1) or error detail (3, 5)
+    in property <string> detail;
+    callback open-page();
+    callback close();
+
+    background: #00000080;
+    init => { keys.focus(); }
+
+    TouchArea { clicked => { root.close(); } }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close();
+                return accept;
+            }
+            // Not reject: shortcuts such as Ctrl+W would act on the tab behind the dialog
+            accept
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Math.min(560px, parent.width - 48px);
+            height: root.update-state == 1 ? Math.min(440px, parent.height - 48px) : 200px;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 8px;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    text: @tr("Check for Updates");
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                message := Text {
+                    text: root.update-state == 0 ? @tr("Checking...")
+                        : root.update-state == 1 ? @tr("Version {} is available (current: {})", root.new-version, root.current-version)
+                        : root.update-state == 2 ? @tr("You have the latest version ({})", root.current-version)
+                        : root.update-state == 3 ? @tr("Could not connect to GitHub")
+                        : root.update-state == 4 ? @tr("Too many requests. Please try again later")
+                        : @tr("Could not read the response from GitHub");
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if root.update-state == 1 : notes := TextEdit {
+                    text: root.detail;
+                    read-only: true;
+                    font-size: 12px;
+                    vertical-stretch: 1;
+                }
+                if root.update-state != 1 : Text {
+                    text: root.update-state >= 3 ? root.detail : "";
+                    font-size: 11px;
+                    color: Palette.foreground.transparentize(0.3);
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-stretch: 1;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    if root.update-state == 1 || root.update-state >= 3 : Button {
+                        text: @tr("Open release page");
+                        primary: true;
+                        clicked => { root.open-page(); }
+                    }
+                    close-button := Button {
+                        text: @tr("Close");
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
+}

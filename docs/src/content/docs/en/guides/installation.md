@@ -9,9 +9,15 @@ Pre-built binaries are available from the [GitHub Releases](https://github.com/m
 
 | Platform | File |
 |----------|------|
-| macOS (Apple Silicon) | `winxmerge-macos-aarch64.tar.gz` |
+| macOS (Apple Silicon) | `winxmerge-macos-aarch64.zip` |
 | Linux (x86_64) | `winxmerge-linux-x86_64.tar.gz` |
 | Windows (x86_64) | `winxmerge-windows-x86_64.zip` |
+
+## Updating
+
+Choose **Help → Check for Updates...** (v0.57.0 or later) to see whether a newer version is available and read its release notes. Download the new version from the release page and replace the old one.
+
+The app connects to GitHub only when you choose this menu item. It does not send your version number or any usage data.
 
 ## Web Version
 

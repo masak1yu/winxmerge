@@ -48,6 +48,8 @@ calamine = "0.26"
 image = "0.25"
 rust_xlsxwriter = "0.80"
 roxmltree = "0.21"
+# rustls: native-tls would need OpenSSL installed on the user's Linux
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 # macOS-only: same objc2 as winit 0.30, used to add applicationShouldTerminate: to its app delegate
 [target.'cfg(target_os = "macos")'.dependencies]

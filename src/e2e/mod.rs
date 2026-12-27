@@ -12,3 +12,4 @@ mod table;
 mod tabs;
 mod three_way;
 mod two_way;
+mod update;
