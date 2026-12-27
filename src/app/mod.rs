@@ -334,6 +334,7 @@ mod tab;
 mod table;
 mod text_edit;
 mod three_way;
+mod update_check;
 
 pub use diff_navigation::*;
 pub use diff_text::*;
@@ -351,6 +352,7 @@ pub use tab::*;
 pub use table::*;
 pub use text_edit::*;
 pub use three_way::*;
+pub use update_check::*;
 
 #[cfg(test)]
 mod save_tests;

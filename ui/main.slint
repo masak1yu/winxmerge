@@ -7,6 +7,7 @@ import { OpenDialog, RecentEntryData } from "dialogs/open-dialog.slint";
 import { OptionsDialog } from "dialogs/options-dialog.slint";
 import { FileBrowserDialog, FileEntryData } from "dialogs/file-browser.slint";
 import { ShortcutsDialog } from "dialogs/shortcuts-dialog.slint";
+import { UpdateDialog } from "dialogs/update-dialog.slint";
 import { SaveConfirmDialog } from "dialogs/save-confirm-dialog.slint";
 import { NewTableDialog } from "dialogs/new-table-dialog.slint";
 import { ThemeColors } from "theme.slint";
@@ -490,6 +491,16 @@ export component MainWindow inherits Window {
     in-out property <bool> show-shortcuts-dialog: false;
     callback shortcuts-dialog-close();
 
+    // Update dialog (see update-dialog.slint for update-state)
+    in-out property <bool> show-update-dialog: false;
+    in-out property <int> update-state: 0;
+    in property <string> app-version: "";
+    in property <string> update-version: "";
+    in-out property <string> update-detail: "";
+    callback check-updates();
+    callback cancel-update-check();
+    callback open-releases-page();
+
     // Folder comparison summary
     in-out property <string> folder-summary-text: "";
 
@@ -625,6 +636,12 @@ export component MainWindow inherits Window {
     function close-goto() {
         root.show-goto-dialog = false;
         root.goto-line-input = "";
+        shortcuts.focus();
+    }
+
+    function close-update-dialog() {
+        root.cancel-update-check();
+        root.show-update-dialog = false;
         shortcuts.focus();
     }
 
@@ -811,6 +828,7 @@ export component MainWindow inherits Window {
         Menu {
             title: @tr("Help");
             MenuItem { title: @tr("Keyboard Shortcuts"); activated => { root.show-shortcuts-dialog = true; } }
+            MenuItem { title: @tr("Check for Updates..."); activated => { root.check-updates(); } }
         }
     }
 
@@ -2535,6 +2553,17 @@ export component MainWindow inherits Window {
         height: root.height;
         visible-dialog: root.show-shortcuts-dialog;
         close => { root.shortcuts-dialog-close(); }
+    }
+
+    if root.show-update-dialog : UpdateDialog {
+        width: 100%;
+        height: 100%;
+        update-state: root.update-state;
+        current-version: root.app-version;
+        new-version: root.update-version;
+        detail: root.update-detail;
+        open-page => { root.open-releases-page(); }
+        close => { root.close-update-dialog(); }
     }
 
     // Quit confirm dialog (shown when there are unsaved changes on app exit)
