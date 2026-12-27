@@ -8,8 +8,9 @@ use slint::platform::Key;
 
 use super::harness::{App, Pane};
 use crate::app::{TEST_FETCH, TEST_INSTALLER, discard_update};
-use crate::self_update::tests::{fake_app, fake_release, installer, marker};
+use crate::self_update::tests::{APP_NAME, fake_app, fake_release, installer, marker};
 use crate::self_update::{Blocker, Installer};
+use crate::update::PACKAGE_NAME;
 
 const AVAILABLE: i32 = 1;
 const DOWNLOADING: i32 = 6;
@@ -41,7 +42,7 @@ fn launch(name: &str, edit: impl FnOnce(&mut Installer)) -> (App, PathBuf) {
         &[("l.txt", "a\n"), ("r.txt", "b\n")],
         &["l.txt", "r.txt"],
     );
-    let bundle = PathBuf::from(app.path("Apps")).join("WinXMerge.app");
+    let bundle = PathBuf::from(app.path("Apps")).join(APP_NAME);
     fake_app(&bundle, "old");
     let (bytes, package) = fake_release(Path::new(&app.path("")), "new");
     let mut installer = installer(&bundle, bytes);
@@ -50,7 +51,7 @@ fn launch(name: &str, edit: impl FnOnce(&mut Installer)) -> (App, PathBuf) {
     let response = serde_json::json!({
         "tag_name": "v999.0.0",
         "assets": [{
-            "name": "winxmerge-macos-aarch64.zip",
+            "name": PACKAGE_NAME,
             "size": package.size,
             "digest": format!("sha256:{}", package.sha256),
         }],

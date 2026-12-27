@@ -150,7 +150,7 @@ pub fn finish_update(state: &mut AppState) {
             .show();
     }
     // 失敗しても元の版に戻っているので、どちらでも開き直す
-    if let Err(e) = self_update::relaunch_after_exit(&bundle) {
+    if let Err(e) = self_update::relaunch(&bundle) {
         eprintln!("Failed to restart: {e}");
     }
 }

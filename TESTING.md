@@ -46,8 +46,10 @@
 - [ ] 未保存の変更があるタブが複数ある状態でアプリを終了しようとすると、タブの数だけ保存確認が連続して出るか、まとめて一覧できる形で全タブ分の確認が行われ、どのタブの変更も確認なしに破棄されない（自動化: パスのあるタブの Cancel と一括保存。`e2e::tabs::quitting_with_two_dirty_tabs_saves_all_of_them`）
 - [自動] Help → Check for Updates... の確認中・新しい版あり・最新・失敗の各表示と、Escや閉じるボタンで閉じる動作（`e2e::update`）
 - [ ] Help → Check for Updates... を選ぶと実際にGitHubへ問い合わせて結果が出る。「リリースページを開く」でブラウザにリリースページが開く
-- [自動] （macOS）「ダウンロードして更新」の準備・失敗・キャンセルと、未保存の編集がある場合の確認（`e2e::update_install`、`self_update::tests`）
+- [自動] （macOS / Linux）「ダウンロードして更新」の準備・失敗・キャンセルと、未保存の編集がある場合の確認（`e2e::update_install`、`self_update::tests`）
 - [ ] （macOS）`/Applications` に置いた1つ前の版で「ダウンロードして更新」→「再起動して更新」を行うと、新しい版が起動し、`(backup).app` が数秒後に消える。Finder の右クリックメニューも引き続き使える
+- [ ] （Linux、v0.60.0 以降のリリース時）書き込めるフォルダに置いた1つ前の版で「ダウンロードして更新」→「再起動して更新」を行うと、新しい版が起動し、`winxmerge-x.y.z.backup` が数秒後に消える
+- [ ] （Linux）root 所有のフォルダ（`/usr/local/bin` など）に置いた版では、更新ボタンの代わりに理由と「リリースページを開く」が出る
 - [ ] Help → Keyboard Shortcuts を開き、ダイアログに記載されているショートカットが、すべて記載どおりに動く（自動化: Ctrl+O / Ctrl+Shift+S / Ctrl+D / Ctrl+± / Ctrl+(Shift+)Tab。`e2e::tabs::view_shortcuts_open_dialog_diff_only_and_zoom` ほか）
 - [ ] 同じダイアログで「最初の差分」「最後の差分」の割り当て表記を確認する。**期待結果: ダイアログはCtrl/Cmd+Home・Ctrl/Cmd+Endと書いているが、実際に効くのはAlt+Home・Alt+Endである**
 - [ ] 2-way比較タブで両ペインに未保存の変更を作り、Cmd/Ctrl+Sを1回押す。**期待結果: 左ファイルだけが保存され、右ファイルの未保存マークは消えない**（ダイアログは「右ファイルを保存」と書いているため、表記と逆になる）（自動化: `e2e::two_way::saving_one_side_keeps_the_other_side_unsaved` は不具合のため ignore）

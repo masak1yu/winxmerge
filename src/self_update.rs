@@ -1,5 +1,6 @@
-//! アプリ自身を新しい版に入れ替える（macOS のみ）。
+//! アプリ自身を新しい版に入れ替える（macOS と Linux）。
 //!
+//! 対象の判定、展開、検証、入れ替えは OS ごとのモジュールが受け持つ。
 //! 照合がすべて済むまで、今のアプリには触れない。
 
 use std::fs::{self, File};
@@ -14,9 +15,18 @@ use sha2::{Digest, Sha256};
 
 use crate::update::{self, Package, parse_version};
 
-const APP_NAME: &str = "WinXMerge.app";
-const BUNDLE_ID: &str = "io.github.masak1yu.winxmerge";
-const TEAM_ID: &str = "3D5V7PNTDJ";
+#[cfg(not(target_os = "macos"))]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+
+#[cfg(not(target_os = "macos"))]
+use linux as platform;
+#[cfg(target_os = "macos")]
+use macos as platform;
+
+pub use platform::relaunch;
+
 const STAGING_PREFIX: &str = ".winxmerge-update-";
 const STALE_STAGING: Duration = Duration::from_secs(24 * 60 * 60);
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -25,10 +35,11 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Blocker {
     /// macOS が一時的な場所で動かしている（App Translocation）
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     TemporaryLocation = 1,
     /// 置き場所に書き込めない
     NotWritable = 2,
-    /// `.app` ではない、または配布ファイルが無い
+    /// 配布した形のアプリではない、または配布ファイルが無い
     Unsupported = 3,
 }
 
@@ -38,6 +49,7 @@ type Download = dyn Fn(&str) -> Result<Source, String> + Send + Sync;
 /// 外の世界との境目。テストでは差し替える。
 #[derive(Clone)]
 pub struct Installer {
+    /// 入れ替える対象。macOS は `.app`、Linux は実行ファイル
     pub bundle: Result<PathBuf, Blocker>,
     pub download: Arc<Download>,
     pub verify: fn(&Path, &str) -> Result<(), String>,
@@ -51,33 +63,18 @@ impl Installer {
                 .map_err(|_| Blocker::Unsupported)
                 .and_then(|exe| updatable_bundle(&exe)),
             download: Arc::new(update::download),
-            verify: verify_app,
+            verify: platform::verify_app,
         }
     }
 }
 
-/// 実行ファイルのパスから、入れ替えられる `.app` を求める。
+/// 実行ファイルのパスから、入れ替えられる対象を求める。
 fn updatable_bundle(exe: &Path) -> Result<PathBuf, Blocker> {
-    // 配布しているのは Apple シリコン用だけ
-    if !cfg!(target_arch = "aarch64") {
-        return Err(Blocker::Unsupported);
-    }
-    let bundle = exe
-        .ancestors()
-        .nth(3)
-        .filter(|b| b.extension().is_some_and(|e| e == "app"))
-        .filter(|b| exe.starts_with(b.join("Contents/MacOS")))
-        .ok_or(Blocker::Unsupported)?;
-    if bundle
-        .components()
-        .any(|c| c.as_os_str() == "AppTranslocation")
-    {
-        return Err(Blocker::TemporaryLocation);
-    }
+    let bundle = platform::find_bundle(exe)?;
     // 権限の値からは ACL などを読み切れないので、実際に作って確かめる
     let parent = bundle.parent().ok_or(Blocker::Unsupported)?;
     Staging::create(parent).map_err(|_| Blocker::NotWritable)?;
-    Ok(bundle.to_path_buf())
+    Ok(bundle)
 }
 
 /// アプリの隣に作る作業フォルダ。同じボリュームなので rename で入れ替えられる。
@@ -118,22 +115,16 @@ pub fn prepare(
     let parent = bundle.parent().ok_or("no parent folder")?;
     let staging = Staging::create(parent).map_err(|e| e.to_string())?;
 
-    let zip = staging.0.join("update.zip");
+    let archive = staging.0.join("archive");
     let source = (installer.download)(version)?;
-    let digest = save(source, &zip, package.size, received, cancel)?;
+    let digest = save(source, &archive, package.size, received, cancel)?;
     if !digest.eq_ignore_ascii_case(&package.sha256) {
         return Err("SHA-256 mismatch".to_string());
     }
 
-    // zip クレートではなく ditto: 配布物を作ったのと同じ道具で、署名に必要な属性を保てる
-    let unpacked = staging.0.join("new");
-    run(Command::new("/usr/bin/ditto")
-        .args(["-x", "-k"])
-        .arg(&zip)
-        .arg(&unpacked))?;
-    let app = unpacked.join(APP_NAME);
+    let app = platform::unpack(&archive, &staging.0.join("new"), &bundle)?;
     (installer.verify)(&app, version)?;
-    let _ = fs::remove_file(&zip);
+    let _ = fs::remove_file(&archive);
     Ok(StagedUpdate {
         bundle,
         app,
@@ -178,30 +169,6 @@ fn save(
         .collect())
 }
 
-/// 自分たちが署名し、公証を受けた、`version` のアプリであることを確かめる。
-fn verify_app(app: &Path, version: &str) -> Result<(), String> {
-    let requirement = format!(
-        "-R=anchor apple generic and identifier \"{BUNDLE_ID}\" \
-         and certificate leaf[subject.OU] = \"{TEAM_ID}\" and notarized"
-    );
-    run(Command::new("/usr/bin/codesign")
-        .args(["--verify", "--deep", "--strict", "--check-notarization"])
-        .arg(requirement)
-        .arg(app))?;
-    let found = plist_value(app, "CFBundleShortVersionString")?;
-    if found != version {
-        return Err(format!("expected version {version}, found {found}"));
-    }
-    Ok(())
-}
-
-fn plist_value(app: &Path, key: &str) -> Result<String, String> {
-    run(Command::new("/usr/bin/plutil")
-        .args(["-extract", key, "raw", "-o", "-"])
-        .arg(app.join("Contents/Info.plist")))
-    .map(|out| out.trim().to_string())
-}
-
 fn run(command: &mut Command) -> Result<String, String> {
     let output = command.output().map_err(|e| e.to_string())?;
     if output.status.success() {
@@ -216,39 +183,12 @@ impl StagedUpdate {
         &self.bundle
     }
 
-    /// 今のアプリを隣に退避し、新しい版を同じ場所に置く。置けなければ元に戻す。
+    /// 新しい版を今のアプリの場所に置く。置けなければ、元の版がそのまま残る。
     ///
-    /// 退避した分は、新しい版が起動したときに `remove_leftovers` が消す。
+    /// 隣に退避した元の版は、新しい版が起動したときに `remove_leftovers` が消す。
     pub fn install(self) -> Result<(), String> {
-        let backup = backup_path(&self.bundle, CURRENT);
-        if is_our_app(&backup) {
-            fs::remove_dir_all(&backup).map_err(|e| e.to_string())?;
-        }
-        fs::rename(&self.bundle, &backup).map_err(|e| e.to_string())?;
-        if let Err(e) = fs::rename(&self.app, &self.bundle) {
-            return Err(match fs::rename(&backup, &self.bundle) {
-                Ok(()) => e.to_string(),
-                Err(_) => format!("{e}\nThe previous version is at {}", backup.display()),
-            });
-        }
-        Ok(())
+        platform::swap(&self.bundle, &self.app)
     }
-}
-
-fn stem(bundle: &Path) -> String {
-    bundle
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
-}
-
-fn backup_path(bundle: &Path, version: &str) -> PathBuf {
-    bundle.with_file_name(format!("{} {version} (backup).app", stem(bundle)))
-}
-
-fn is_our_app(app: &Path) -> bool {
-    app.is_dir() && plist_value(app, "CFBundleIdentifier").is_ok_and(|id| id == BUNDLE_ID)
 }
 
 /// 前の更新で退避した古い版と、途中で終わった作業フォルダを消す。起動できた後に呼ぶ。
@@ -262,12 +202,9 @@ fn remove_leftovers_of(bundle: &Path, current: &str) {
     let Some(entries) = bundle.parent().and_then(|p| fs::read_dir(p).ok()) else {
         return;
     };
-    let prefix = format!("{} ", stem(bundle));
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let older_backup = name
-            .strip_prefix(&prefix)
-            .and_then(|n| n.strip_suffix(" (backup).app"))
+        let older_backup = platform::backup_version(bundle, &name)
             .and_then(parse_version)
             .is_some_and(|v| Some(v) < parse_version(current));
         // 別のウィンドウが今ダウンロードしている分は消さない
@@ -276,63 +213,36 @@ fn remove_leftovers_of(bundle: &Path, current: &str) {
                 .metadata()
                 .and_then(|m| m.modified())
                 .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > STALE_STAGING));
-        if stale_staging || (older_backup && is_our_app(&entry.path())) {
-            let _ = fs::remove_dir_all(entry.path());
+        if stale_staging || (older_backup && platform::is_our_app(&entry.path())) {
+            let _ = remove(&entry.path());
         }
     }
 }
 
-/// このプロセスが終わるのを待って `bundle` を開く。
-///
-/// 先に開くと、macOS は起動中の古い版を前に出すだけで、新しい版を起動しない。
-pub fn relaunch_after_exit(bundle: &Path) -> io::Result<()> {
-    Command::new("/bin/sh")
-        .args([
-            "-c",
-            "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done; exec /usr/bin/open \"$2\"",
-            "sh",
-        ])
-        .arg(std::process::id().to_string())
-        .arg(bundle)
-        .spawn()
-        .map(|_| ())
+fn remove(path: &Path) -> io::Result<()> {
+    if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
 }
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
 
-    /// 中身が `marker` の、それらしい `.app` を作る。
-    pub fn fake_app(path: &Path, marker: &str) {
-        fs::create_dir_all(path.join("Contents/MacOS")).unwrap();
-        fs::write(path.join("Contents/MacOS/winxmerge"), marker).unwrap();
-        fs::write(
-            path.join("Contents/Info.plist"),
-            format!(
-                "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>\
-                 <key>CFBundleIdentifier</key><string>{BUNDLE_ID}</string>\
-                 <key>CFBundleShortVersionString</key><string>{marker}</string>\
-                 </dict></plist>"
-            ),
-        )
-        .unwrap();
-    }
-
-    pub fn marker(app: &Path) -> String {
-        fs::read_to_string(app.join("Contents/MacOS/winxmerge")).unwrap()
-    }
+    pub use platform::APP_NAME;
+    use platform::backup_path;
+    use platform::tests::pack;
+    pub use platform::tests::{fake_app, marker};
 
     /// `marker` の版を入れた配布ファイルと、その正しい情報を作る。
     pub fn fake_release(dir: &Path, marker: &str) -> (Vec<u8>, Package) {
         let app = dir.join("release").join(APP_NAME);
         fake_app(&app, marker);
-        let zip = dir.join("release.zip");
-        run(Command::new("/usr/bin/ditto")
-            .args(["-c", "-k", "--keepParent"])
-            .arg(&app)
-            .arg(&zip))
-        .unwrap();
-        let bytes = fs::read(&zip).unwrap();
+        let archive = dir.join("archive");
+        pack(&app, &archive);
+        let bytes = fs::read(&archive).unwrap();
         let sha256 = Sha256::digest(&bytes)
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -349,17 +259,17 @@ pub mod tests {
         }
     }
 
-    struct Dir(PathBuf);
+    pub struct Dir(pub PathBuf);
 
     impl Dir {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("wxm-upd-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("Apps")).unwrap();
             Self(dir)
         }
 
-        fn bundle(&self) -> PathBuf {
+        pub fn bundle(&self) -> PathBuf {
             self.0.join("Apps").join(APP_NAME)
         }
 
@@ -468,61 +378,54 @@ pub mod tests {
         fake_app(&dir.bundle(), "old");
         let (bytes, package) = fake_release(&dir.0, "new");
         let staged = prepare_simple(&installer(&dir.bundle(), bytes), &package).unwrap();
-        fs::remove_dir_all(&staged.app).unwrap();
+        remove(&staged.app).unwrap();
         assert!(staged.install().is_err());
         assert_eq!(marker(&dir.bundle()), "old");
         assert_eq!(dir.siblings(), [APP_NAME]);
     }
 
     #[test]
-    fn verification_rejects_an_app_we_did_not_sign() {
-        // What: 識別子と版が合っていても、自分たちの署名が無いアプリは拒否する。
-        let dir = Dir::new("unsigned");
-        fake_app(&dir.bundle(), "9.0.0");
-        assert!(verify_app(&dir.bundle(), "9.0.0").is_err());
-    }
-
-    #[test]
     fn only_older_backups_of_this_app_are_removed() {
         // What: 起動後の片付けは、このアプリの古い退避だけを消す。利用者のものや新しい版は残す。
         let dir = Dir::new("leftovers");
-        let apps = dir.0.join("Apps");
-        fake_app(&dir.bundle(), "current");
-        fake_app(&apps.join("WinXMerge 0.9.0 (backup).app"), "x");
-        fake_app(&apps.join("WinXMerge 0.11.0 (backup).app"), "x");
-        fake_app(&apps.join("WinXMerge mine (backup).app"), "x");
-        fs::create_dir(apps.join("WinXMerge 0.8.0 (backup).app")).unwrap();
-        fs::create_dir(apps.join(".winxmerge-update-1-0")).unwrap();
-        remove_leftovers_of(&dir.bundle(), "0.10.0");
-        assert_eq!(
-            dir.siblings(),
-            [
-                ".winxmerge-update-1-0",
-                "WinXMerge 0.11.0 (backup).app",
-                "WinXMerge 0.8.0 (backup).app",
-                "WinXMerge mine (backup).app",
-                APP_NAME,
-            ]
-        );
+        let bundle = dir.bundle();
+        fake_app(&bundle, "current");
+        let stale = backup_path(&bundle, "0.9.0");
+        fake_app(&stale, "x");
+        let kept = [
+            bundle.clone(),
+            backup_path(&bundle, "0.11.0"),
+            backup_path(&bundle, "mine"),
+        ];
+        for app in &kept {
+            fake_app(app, "x");
+        }
+        let downloading = bundle.with_file_name(".winxmerge-update-1-0");
+        fs::create_dir(&downloading).unwrap();
+        remove_leftovers_of(&bundle, "0.10.0");
+        assert!(!stale.exists());
+        assert!(kept.iter().all(|app| app.exists()));
+        assert!(downloading.exists());
+        assert_eq!(dir.siblings().len(), 4);
     }
 
     #[test]
-    #[cfg(target_arch = "aarch64")]
-    fn only_a_writable_installed_app_can_be_updated() {
-        // What: 書き込める場所の .app だけが対象。開発ビルド、一時的な場所、書き込めない場所は理由を返す。
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", target_arch = "x86_64")
+    ))]
+    fn only_a_writable_folder_can_be_updated() {
+        // What: 書き込めない場所では理由を返す。調べた跡は残さない。
         use std::os::unix::fs::PermissionsExt;
-        let dir = Dir::new("where");
-        let exe = dir.bundle().join("Contents/MacOS/winxmerge");
+        let dir = Dir::new("writable");
+        fake_app(&dir.bundle(), "old");
+        let exe = if cfg!(target_os = "macos") {
+            dir.bundle().join("Contents/MacOS/winxmerge")
+        } else {
+            dir.bundle()
+        };
         assert_eq!(updatable_bundle(&exe), Ok(dir.bundle()));
-        assert_eq!(dir.siblings(), [""; 0], "調べた跡を残さない");
-        let blocked = |p: &str| updatable_bundle(Path::new(p)).unwrap_err();
-        assert_eq!(blocked("/x/target/debug/winxmerge"), Blocker::Unsupported);
-        assert_eq!(
-            blocked(
-                "/private/var/folders/a/AppTranslocation/b/d/WinXMerge.app/Contents/MacOS/winxmerge"
-            ),
-            Blocker::TemporaryLocation
-        );
+        assert_eq!(dir.siblings(), [APP_NAME]);
         let apps = dir.0.join("Apps");
         fs::set_permissions(&apps, fs::Permissions::from_mode(0o555)).unwrap();
         let result = updatable_bundle(&exe);

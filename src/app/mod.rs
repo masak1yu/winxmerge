@@ -297,10 +297,10 @@ pub struct AppState {
     pub folder_exclude_patterns: Vec<String>,
     /// Shared slot for background-computed diff results
     pub pending_diff: Arc<Mutex<Option<PendingDiffResult>>>,
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     pub update: UpdateProgress,
     /// 終了後に、準備済みの更新で入れ替えて起動し直す
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     pub restart_to_update: bool,
 }
 
@@ -311,9 +311,9 @@ impl AppState {
             active_tab: 0,
             folder_exclude_patterns: Vec::new(),
             pending_diff: Arc::new(Mutex::new(None)),
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             update: UpdateProgress::default(),
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             restart_to_update: false,
         }
     }
@@ -344,7 +344,7 @@ mod table;
 mod text_edit;
 mod three_way;
 mod update_check;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod update_install;
 
 pub use diff_navigation::*;
@@ -364,7 +364,7 @@ pub use table::*;
 pub use text_edit::*;
 pub use three_way::*;
 pub use update_check::*;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub use update_install::*;
 
 #[cfg(test)]

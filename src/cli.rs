@@ -42,6 +42,7 @@ Automation:
 
 Other:
   /?, --help, -h         Show this help
+  --version              Show the version
   --clear-history        Clear the session and recent file list, then exit
   --server               Start as the IPC server (Unix only)
 
@@ -53,6 +54,7 @@ are kept as aliases of the matching /ignore* options.
 pub struct CliArgs {
     pub paths: Vec<String>,
     pub help: bool,
+    pub version: bool,
     pub server: bool,
     pub clear_history: bool,
     // None = not specified on the command line (keep the saved setting).
@@ -132,6 +134,7 @@ pub fn parse(args: &[String]) -> CliArgs {
         };
         match name.as_str() {
             "?" | "help" | "h" => cli.help = true,
+            "version" => cli.version = true,
             "server" => cli.server = true,
             "clear-history" => cli.clear_history = true,
             "ignorews" | "ignore-whitespace" | "w" => {
@@ -293,6 +296,13 @@ mod tests {
         for form in ["/?", "--help", "-h"] {
             assert!(parse_args(&[form]).help, "{} not recognised", form);
         }
+    }
+
+    #[test]
+    fn version_is_recognised() {
+        // What: Linux の更新が、新しい版の確認に使う。
+        assert!(parse_args(&["--version"]).version);
+        assert!(!parse_args(&["a.txt"]).version);
     }
 
     #[test]
