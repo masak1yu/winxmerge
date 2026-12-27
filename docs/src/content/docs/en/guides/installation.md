@@ -17,6 +17,10 @@ Pre-built binaries are available from the [GitHub Releases](https://github.com/m
 
 Choose **Help → Check for Updates...** (v0.57.0 or later) to see whether a newer version is available and read its release notes. Download the new version from the release page and replace the old one.
 
+On macOS (Apple Silicon, v0.58.0 or later), **Download and update** does this for you. The app checks the SHA-256, signature and notarization before replacing itself, and asks about unsaved changes before restarting. If the new version does not start, the previous one is next to it as `WinXMerge x.y.z (backup).app`; it is removed once the new version has started.
+
+This needs the app to be in a folder you can write to, such as Applications. If you opened it straight from the Downloads folder, move it first.
+
 The app connects to GitHub only when you choose this menu item. It does not send your version number or any usage data.
 
 ## Web Version

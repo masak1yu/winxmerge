@@ -497,6 +497,11 @@ export component MainWindow inherits Window {
     in property <string> app-version: "";
     in property <string> update-version: "";
     in-out property <string> update-detail: "";
+    in property <bool> update-can-install: false;
+    in property <int> update-blocker: 0;
+    in property <float> update-progress: 0;
+    callback install-update();
+    callback restart-to-update();
     callback check-updates();
     callback cancel-update-check();
     callback open-releases-page();
@@ -2562,6 +2567,11 @@ export component MainWindow inherits Window {
         current-version: root.app-version;
         new-version: root.update-version;
         detail: root.update-detail;
+        can-install: root.update-can-install;
+        blocker: root.update-blocker;
+        progress: root.update-progress;
+        install => { root.install-update(); }
+        restart => { root.restart-to-update(); }
         open-page => { root.open-releases-page(); }
         close => { root.close-update-dialog(); }
     }

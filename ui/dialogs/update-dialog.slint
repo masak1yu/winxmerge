@@ -1,19 +1,30 @@
-import { Button, Palette, TextEdit } from "std-widgets.slint";
+import { Button, Palette, ProgressIndicator, TextEdit } from "std-widgets.slint";
 
 export component UpdateDialog inherits Rectangle {
-    // 0=checking, 1=available, 2=up to date, 3=network error, 4=rate limited, 5=unexpected response
+    // 0=checking, 1=available, 2=up to date, 3=network error, 4=rate limited, 5=unexpected response,
+    // 6=downloading, 7=ready to restart, 8=install failed
     in property <int> update-state;
     in property <string> current-version;
     in property <string> new-version;
-    // Release notes (1) or error detail (3, 5)
+    // Release notes (1) or error detail (3, 5, 8)
     in property <string> detail;
+    in property <bool> can-install;
+    // Why it cannot be installed from here: 0=no reason to show, 1=temporary location, 2=not writable, 3=unsupported copy
+    in property <int> blocker;
+    // 0..1
+    in property <float> progress;
+    callback install();
+    callback restart();
     callback open-page();
     callback close();
 
     background: #00000080;
     init => { keys.focus(); }
 
-    TouchArea { clicked => { root.close(); } }
+    TouchArea {
+        // Not while downloading or ready: a stray click would throw the download away
+        clicked => { if root.update-state != 6 && root.update-state != 7 { root.close(); } }
+    }
 
     keys := FocusScope {
         key-pressed(event) => {
@@ -52,7 +63,10 @@ export component UpdateDialog inherits Rectangle {
                         : root.update-state == 2 ? @tr("You have the latest version ({})", root.current-version)
                         : root.update-state == 3 ? @tr("Could not connect to GitHub")
                         : root.update-state == 4 ? @tr("Too many requests. Please try again later")
-                        : @tr("Could not read the response from GitHub");
+                        : root.update-state == 5 ? @tr("Could not read the response from GitHub")
+                        : root.update-state == 6 ? @tr("Downloading version {}...", root.new-version)
+                        : root.update-state == 7 ? @tr("Version {} is ready. Restart to finish updating", root.new-version)
+                        : @tr("The update failed. The current version was not changed");
                     font-size: 13px;
                     wrap: word-wrap;
                 }
@@ -61,6 +75,17 @@ export component UpdateDialog inherits Rectangle {
                     read-only: true;
                     font-size: 12px;
                     vertical-stretch: 1;
+                }
+                if root.update-state == 1 && root.blocker != 0 : blocker-text := Text {
+                    text: root.blocker == 1 ? @tr("To update from here, move the app to the Applications folder and open it again")
+                        : root.blocker == 2 ? @tr("Cannot update from here because the app's folder is not writable")
+                        : @tr("This copy cannot be updated from here");
+                    font-size: 12px;
+                    color: Palette.foreground.transparentize(0.3);
+                    wrap: word-wrap;
+                }
+                if root.update-state == 6 : ProgressIndicator {
+                    progress: root.progress;
                 }
                 if root.update-state != 1 : Text {
                     text: root.update-state >= 3 ? root.detail : "";
@@ -73,13 +98,23 @@ export component UpdateDialog inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    if root.update-state == 1 || root.update-state >= 3 : Button {
-                        text: @tr("Open release page");
+                    if root.update-state == 1 && root.can-install : Button {
+                        text: @tr("Download and update");
                         primary: true;
+                        clicked => { root.install(); }
+                    }
+                    if root.update-state == 7 : Button {
+                        text: @tr("Restart and update");
+                        primary: true;
+                        clicked => { root.restart(); }
+                    }
+                    if root.update-state == 1 || (root.update-state >= 3 && root.update-state <= 5) || root.update-state == 8 : Button {
+                        text: @tr("Open release page");
+                        primary: !(root.update-state == 1 && root.can-install);
                         clicked => { root.open-page(); }
                     }
                     close-button := Button {
-                        text: @tr("Close");
+                        text: root.update-state == 6 ? @tr("Cancel") : @tr("Close");
                         clicked => { root.close(); }
                     }
                 }

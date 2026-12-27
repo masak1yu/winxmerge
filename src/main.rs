@@ -21,6 +21,8 @@ mod image_compare;
 #[cfg(all(not(target_arch = "wasm32"), unix))]
 mod ipc;
 mod models;
+#[cfg(target_os = "macos")]
+mod self_update;
 #[cfg(not(target_arch = "wasm32"))]
 mod settings;
 #[cfg(not(target_arch = "wasm32"))]
@@ -122,7 +124,8 @@ fn main() {
     #[cfg(unix)]
     ipc::start_listener(ipc_tx);
 
-    let (_state, cli_exit_code) = setup_app(
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    let (state, cli_exit_code) = setup_app(
         &window,
         &cli,
         &positional,
@@ -130,9 +133,17 @@ fn main() {
         Some(ipc_rx),
     );
 
+    // 5 秒動けば起動できたとみなし、前の更新で退避した版を消す
+    #[cfg(target_os = "macos")]
+    slint::Timer::single_shot(std::time::Duration::from_secs(5), || {
+        std::thread::spawn(self_update::remove_leftovers);
+    });
+
     window.run().unwrap();
     #[cfg(unix)]
     ipc::cleanup();
+    #[cfg(target_os = "macos")]
+    app::finish_update(&mut state.borrow_mut());
     if cli.enable_exit_code {
         std::process::exit(cli_exit_code.get());
     }
@@ -2366,10 +2377,42 @@ fn setup_app(
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         let window_weak = window.as_weak();
         let check_timer = timer.clone();
+        #[cfg(target_os = "macos")]
+        let check_state = state.clone();
         window.on_check_updates(move || {
-            start_update_check(&window_weak.unwrap(), &check_timer);
+            start_update_check(
+                &window_weak.unwrap(),
+                &check_timer,
+                #[cfg(target_os = "macos")]
+                &check_state,
+            );
         });
-        window.on_cancel_update_check(move || timer.stop());
+        #[cfg(target_os = "macos")]
+        {
+            let window_weak = window.as_weak();
+            let timer = timer.clone();
+            let state = state.clone();
+            window.on_install_update(move || {
+                app::start_update_install(&window_weak.unwrap(), &timer, &state);
+            });
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let window_weak = window.as_weak();
+            let state = state.clone();
+            // 先に閉じる処理を呼ぶ: request-close は、普通の終了で更新しないよう印を消す
+            window.on_restart_to_update(move || {
+                window_weak.unwrap().invoke_request_close();
+                state.borrow_mut().restart_to_update = true;
+            });
+        }
+        #[cfg(target_os = "macos")]
+        let cancel_state = state.clone();
+        window.on_cancel_update_check(move || {
+            timer.stop();
+            #[cfg(target_os = "macos")]
+            app::discard_update(&mut cancel_state.borrow_mut());
+        });
         let window_weak = window.as_weak();
         window.on_open_releases_page(move || {
             open_releases_page(&window_weak.unwrap());
@@ -2463,6 +2506,10 @@ fn setup_app(
         let do_save = do_save_settings.clone();
         window.window().on_close_requested(move || {
             let window = window_weak.unwrap();
+            #[cfg(target_os = "macos")]
+            {
+                state.borrow_mut().restart_to_update = false;
+            }
             let has_unsaved = state.borrow().tabs.iter().any(|t| t.has_unsaved_changes);
             if has_unsaved {
                 window.set_show_quit_confirm(true);
@@ -2480,6 +2527,10 @@ fn setup_app(
         let do_save = do_save_settings.clone();
         window.on_request_close(move || {
             let window = window_weak.unwrap();
+            #[cfg(target_os = "macos")]
+            {
+                state.borrow_mut().restart_to_update = false;
+            }
             if state.borrow().tabs.iter().any(|t| t.has_unsaved_changes) {
                 window.set_show_quit_confirm(true);
                 return;

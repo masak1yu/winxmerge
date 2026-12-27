@@ -979,3 +979,28 @@ msgstr "GitHub の応答を読み取れませんでした"
 
 msgid "Open release page"
 msgstr "リリースページを開く"
+
+# アプリ内アップデート (#109)
+msgid "Downloading version {}..."
+msgstr "バージョン {} をダウンロードしています..."
+
+msgid "Version {} is ready. Restart to finish updating"
+msgstr "バージョン {} の準備ができました。再起動すると更新されます"
+
+msgid "The update failed. The current version was not changed"
+msgstr "更新できませんでした。今のバージョンは変わっていません"
+
+msgid "To update from here, move the app to the Applications folder and open it again"
+msgstr "ここから更新するには、アプリを「アプリケーション」フォルダに移して開き直してください"
+
+msgid "Cannot update from here because the app's folder is not writable"
+msgstr "アプリのフォルダに書き込めないため、ここからは更新できません"
+
+msgid "This copy cannot be updated from here"
+msgstr "このアプリは、ここからは更新できません"
+
+msgid "Download and update"
+msgstr "ダウンロードして更新"
+
+msgid "Restart and update"
+msgstr "再起動して更新"
