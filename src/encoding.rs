@@ -135,7 +135,7 @@ pub fn restore_mixed_eol(text: &str, original: &str) -> String {
     let new_lines: Vec<&str> = new.iter().map(|l| l.0).collect();
     // 期限を付けるのは、大きく書き換わった巨大ファイルで保存が固まらないようにするため。
     let ops = capture_diff_slices_deadline(
-        Algorithm::Myers,
+        Algorithm::RawMyers,
         &old_lines,
         &new_lines,
         Some(Instant::now() + Duration::from_secs(1)),

@@ -62,7 +62,7 @@ pub fn compute_diff_with_options(
     let algorithm = if line_count > LARGE_FILE_THRESHOLD {
         Algorithm::Patience
     } else {
-        Algorithm::Myers
+        Algorithm::RawMyers
     };
 
     let diff = TextDiff::configure()
@@ -302,7 +302,7 @@ fn compute_word_diff(left: &str, right: &str) -> (Vec<WordDiffSegment>, Vec<Word
     // (e.g. `foo(bar)` doesn't break at the parens), which is coarser than the plain
     // char diff this replaces — so we diff our own identifier/whitespace/punct tokens.
     let diff = TextDiff::configure()
-        .algorithm(Algorithm::Myers)
+        .algorithm(Algorithm::RawMyers)
         .diff_slices(&left_tokens, &right_tokens);
 
     let mut left_segs: Vec<WordDiffSegment> = Vec::new();
