@@ -1,15 +1,18 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slint::platform::Key;
 
 use super::harness::App;
 use crate::app::TEST_FETCH;
-use crate::update::{CheckError, Fetch};
+use crate::update::CheckError;
+
+type Fetch = fn() -> Result<String, CheckError>;
 
 /// Help → Check for Updates を選んだ状態にする。
 fn launch_and_check(name: &str, fetch: Fetch) -> App {
     let app = App::launch(name, &[], &[]);
-    TEST_FETCH.set(fetch);
+    TEST_FETCH.set(Arc::new(fetch));
     app.window.invoke_check_updates();
     app
 }
@@ -81,7 +84,7 @@ fn failures_say_why_and_still_offer_the_page() {
     ];
     let app = launch_and_check("upd-fail", cases[0].0);
     for (fetch, expected) in cases {
-        TEST_FETCH.set(fetch);
+        TEST_FETCH.set(Arc::new(fetch));
         app.window.invoke_check_updates();
         wait_for_result(&app);
         assert_eq!(message(&app), expected);

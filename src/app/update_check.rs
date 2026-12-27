@@ -15,21 +15,27 @@ const UNEXPECTED: i32 = 5;
 #[cfg(test)]
 thread_local! {
     /// テストが GitHub に接続しないよう、既定は失敗にしておく。
-    pub static TEST_FETCH: std::cell::Cell<update::Fetch> =
-        const { std::cell::Cell::new(|| Err(CheckError::Network("test".to_string()))) };
+    pub static TEST_FETCH: std::cell::RefCell<update::Fetch> =
+        std::cell::RefCell::new(Arc::new(|| Err(CheckError::Network("test".to_string()))));
 }
 
 fn fetcher() -> update::Fetch {
     #[cfg(test)]
-    return TEST_FETCH.get();
+    return TEST_FETCH.with_borrow(|f| f.clone());
     #[cfg(not(test))]
-    update::fetch_latest
+    Arc::new(update::fetch_latest)
 }
 
 /// 別スレッドで問い合わせ、`timer` で結果を受け取って画面に出す。
 ///
 /// 呼び直すと `timer` の中身が置き換わり、前の問い合わせの結果は捨てられる。
-pub fn start_update_check(window: &MainWindow, timer: &Rc<slint::Timer>) {
+pub fn start_update_check(
+    window: &MainWindow,
+    timer: &Rc<slint::Timer>,
+    #[cfg(target_os = "macos")] state: &Rc<std::cell::RefCell<AppState>>,
+) {
+    window.set_update_can_install(false);
+    window.set_update_blocker(0);
     window.set_update_state(CHECKING);
     window.set_show_update_dialog(true);
 
@@ -37,11 +43,13 @@ pub fn start_update_check(window: &MainWindow, timer: &Rc<slint::Timer>) {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         // 閉じられた後なら受け手がいないだけなので、失敗は無視する
-        let _ = tx.send(update::check(env!("CARGO_PKG_VERSION"), fetch));
+        let _ = tx.send(update::check(env!("CARGO_PKG_VERSION"), || fetch()));
     });
 
     let window_weak = window.as_weak();
     let timer_weak = Rc::downgrade(timer);
+    #[cfg(target_os = "macos")]
+    let state = state.clone();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(100),
@@ -55,6 +63,8 @@ pub fn start_update_check(window: &MainWindow, timer: &Rc<slint::Timer>) {
                 timer.stop();
             }
             if let Some(window) = window_weak.upgrade() {
+                #[cfg(target_os = "macos")]
+                offer_install(&window, &mut state.borrow_mut(), &result);
                 show_result(&window, result);
             }
         },
@@ -63,7 +73,7 @@ pub fn start_update_check(window: &MainWindow, timer: &Rc<slint::Timer>) {
 
 fn show_result(window: &MainWindow, result: Result<UpdateStatus, CheckError>) {
     let (state, version, detail) = match result {
-        Ok(UpdateStatus::Available { version, notes }) => (AVAILABLE, version, notes),
+        Ok(UpdateStatus::Available { version, notes, .. }) => (AVAILABLE, version, notes),
         Ok(UpdateStatus::UpToDate) => (UP_TO_DATE, String::new(), String::new()),
         Err(CheckError::Network(e)) => (NETWORK_ERROR, String::new(), e),
         Err(CheckError::RateLimited) => (RATE_LIMITED, String::new(), String::new()),

@@ -13,3 +13,5 @@ mod tabs;
 mod three_way;
 mod two_way;
 mod update;
+#[cfg(target_os = "macos")]
+mod update_install;

@@ -54,6 +54,8 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # macOS-only: same objc2 as winit 0.30, used to add applicationShouldTerminate: to its app delegate
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5"
+# Checks the downloaded update
+sha2 = "0.10"
 
 # WASM-only dependencies
 [target.'cfg(target_arch = "wasm32")'.dependencies]

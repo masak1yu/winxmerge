@@ -214,6 +214,7 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 
 ### Check for Updates
 - Help → Check for Updates...: asks GitHub for the latest release and shows its notes. It connects only when you choose the menu item
+- macOS (Apple Silicon): downloads, verifies and installs the new version from the same dialog
 
 ### Session Persistence Improvements
 - Tabs restored with encoding, EOL type, tab width, diff-only mode, status filter, and diff comments
