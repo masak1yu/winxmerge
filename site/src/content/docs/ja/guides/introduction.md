@@ -16,7 +16,7 @@ WinMerge は強力で広く使われている差分ツールですが、Windows 
 - **高速**: Rust によるネイティブパフォーマンス、大きなファイルでも快適
 - **多機能**: 2-way差分、3-wayマージ、フォルダ比較、CSV/Excel/画像差分、シンタックスハイライトなど
 - **Git連携**: `git difftool` / `git mergetool` として使用可能、シングルインスタンスタブモード対応
-- **Web版**: [winxmerge.app](https://winxmerge.app) でインストール不要で即座に試用可能
+- **Web版**: [wasm.winxmerge.app](https://wasm.winxmerge.app) でインストール不要で即座に試用可能
 
 ## 対応プラットフォーム
 
@@ -25,7 +25,7 @@ WinMerge は強力で広く使われている差分ツールですが、Windows 
 | macOS | aarch64 (Apple Silicon) | .app バンドル |
 | Linux | x86_64 | バイナリ |
 | Windows | x86_64 | .exe |
-| Web | WASM | [winxmerge.app](https://winxmerge.app) |
+| Web | WASM | [wasm.winxmerge.app](https://wasm.winxmerge.app) |
 
 ## ライセンス
 
