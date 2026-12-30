@@ -27,7 +27,7 @@ GitHub に接続するのは、このメニューを選んだときだけです�
 
 ## Web版
 
-インストール不要 — ブラウザで直接 **[winxmerge.app](https://winxmerge.app)** にアクセスしてお試しください。
+インストール不要 — ブラウザで直接 **[wasm.winxmerge.app](https://wasm.winxmerge.app)** にアクセスしてお試しください。
 
 ## ソースからビルド
 

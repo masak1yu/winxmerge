@@ -4,7 +4,7 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
-	site: 'https://winxmerge-site.pages.dev',
+	site: 'https://www.winxmerge.app',
 	integrations: [
 		starlight({
 			title: 'WinXMerge',

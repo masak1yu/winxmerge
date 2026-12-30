@@ -27,7 +27,7 @@ The app connects to GitHub only when you choose this menu item. It does not send
 
 ## Web Version
 
-No installation required — try WinXMerge directly in your browser at **[winxmerge.app](https://winxmerge.app)**.
+No installation required — try WinXMerge directly in your browser at **[wasm.winxmerge.app](https://wasm.winxmerge.app)**.
 
 ## Build from Source
 

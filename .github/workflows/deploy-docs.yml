@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'docs/**'
+      - 'site/**'
       - '.github/workflows/deploy-docs.yml'
 
 permissions:
@@ -23,14 +23,14 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: docs/package-lock.json
+          cache-dependency-path: site/package-lock.json
 
       - name: Install dependencies
-        working-directory: docs
+        working-directory: site
         run: npm ci
 
       - name: Build docs site
-        working-directory: docs
+        working-directory: site
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
@@ -38,5 +38,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy docs/dist --project-name=winxmerge-site
+          command: pages deploy site/dist --project-name=winxmerge-site
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}

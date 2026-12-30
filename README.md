@@ -294,7 +294,7 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 
 ## Web Version (WASM)
 
-**Live: https://winxmerge.app**
+**Live: https://wasm.winxmerge.app**
 
 WinXMerge can be built as a WebAssembly app for deployment to Cloudflare Pages.
 

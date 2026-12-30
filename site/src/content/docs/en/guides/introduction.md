@@ -16,7 +16,7 @@ While WinMerge is a powerful and widely used diff tool, it only runs on Windows.
 - **Fast**: Built with Rust for native performance, even on large files
 - **Feature-rich**: 2-way diff, 3-way merge, folder comparison, CSV/Excel/Image diff, syntax highlighting, and more
 - **Git integration**: Works as `git difftool` and `git mergetool` with single-instance tab mode
-- **Web version**: Try it instantly at [winxmerge.app](https://winxmerge.app) — no install required
+- **Web version**: Try it instantly at [wasm.winxmerge.app](https://wasm.winxmerge.app) — no install required
 
 ## Supported Platforms
 
@@ -25,7 +25,7 @@ While WinMerge is a powerful and widely used diff tool, it only runs on Windows.
 | macOS | aarch64 (Apple Silicon) | .app bundle |
 | Linux | x86_64 | Binary |
 | Windows | x86_64 | .exe |
-| Web | WASM | [winxmerge.app](https://winxmerge.app) |
+| Web | WASM | [wasm.winxmerge.app](https://wasm.winxmerge.app) |
 
 ## License
 
