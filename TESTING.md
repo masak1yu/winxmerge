@@ -49,7 +49,7 @@
 - [自動] Help → Check for Updates... の確認中・新しい版あり・最新・失敗の各表示と、Escや閉じるボタンで閉じる動作（`e2e::update`）
 - [ ] Help → Check for Updates... を選ぶと実際にGitHubへ問い合わせて結果が出る。「リリースページを開く」でブラウザにリリースページが開く
 - [自動] （macOS / Linux）「ダウンロードして更新」の準備・失敗・キャンセルと、未保存の編集がある場合の確認（`e2e::update_install`、`self_update::tests`）
-- [ ] （macOS）`/Applications` に置いた1つ前の版で「ダウンロードして更新」→「再起動して更新」を行うと、新しい版が起動し、`(backup).app` が数秒後に消える。Finder の右クリックメニューも引き続き使える
+- [ ] （macOS）`/Applications` に置いた1つ前の版で「ダウンロードして更新」→「再起動して更新」を行うと、新しい版が起動し、`(backup).app` が数秒後に消える。Finder の右クリックメニューも引き続き使える。右クリックの項目が二重にならない
 - [ ] （Linux、v0.60.0 以降のリリース時）書き込めるフォルダに置いた1つ前の版で「ダウンロードして更新」→「再起動して更新」を行うと、新しい版が起動し、`winxmerge-x.y.z.backup` が数秒後に消える
 - [ ] （Linux）root 所有のフォルダ（`/usr/local/bin` など）に置いた版では、更新ボタンの代わりに理由と「リリースページを開く」が出る
 - [ ] Help → Keyboard Shortcuts を開き、ダイアログに記載されているショートカットが、すべて記載どおりに動く（自動化: Ctrl+O / Ctrl+Shift+S / Ctrl+D / Ctrl+± / Ctrl+(Shift+)Tab。`e2e::tabs::view_shortcuts_open_dialog_diff_only_and_zoom` ほか）

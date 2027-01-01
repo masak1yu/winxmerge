@@ -192,16 +192,19 @@ impl StagedUpdate {
 }
 
 /// 前の更新で退避した古い版と、途中で終わった作業フォルダを消す。起動できた後に呼ぶ。
-pub fn remove_leftovers() {
-    if let Ok(bundle) = Installer::system().bundle {
-        remove_leftovers_of(&bundle, CURRENT);
-    }
+///
+/// 退避を消した（更新後の最初の起動）なら、今のアプリの場所を返す。
+pub fn remove_leftovers() -> Option<PathBuf> {
+    let bundle = Installer::system().bundle.ok()?;
+    remove_leftovers_of(&bundle, CURRENT).then_some(bundle)
 }
 
-fn remove_leftovers_of(bundle: &Path, current: &str) {
+/// 古い版の退避を消したら `true`。作業フォルダだけなら `false`。
+fn remove_leftovers_of(bundle: &Path, current: &str) -> bool {
     let Some(entries) = bundle.parent().and_then(|p| fs::read_dir(p).ok()) else {
-        return;
+        return false;
     };
+    let mut removed_backup = false;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let older_backup = platform::backup_version(bundle, &name)
@@ -213,10 +216,13 @@ fn remove_leftovers_of(bundle: &Path, current: &str) {
                 .metadata()
                 .and_then(|m| m.modified())
                 .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > STALE_STAGING));
-        if stale_staging || (older_backup && platform::is_our_app(&entry.path())) {
-            let _ = remove(&entry.path());
+        let backup = older_backup && platform::is_our_app(&entry.path());
+        if stale_staging || backup {
+            let removed = remove(&entry.path()).is_ok();
+            removed_backup |= backup && removed;
         }
     }
+    removed_backup
 }
 
 fn remove(path: &Path) -> io::Result<()> {
@@ -402,11 +408,25 @@ pub mod tests {
         }
         let downloading = bundle.with_file_name(".winxmerge-update-1-0");
         fs::create_dir(&downloading).unwrap();
-        remove_leftovers_of(&bundle, "0.10.0");
+        assert!(remove_leftovers_of(&bundle, "0.10.0"));
         assert!(!stale.exists());
         assert!(kept.iter().all(|app| app.exists()));
         assert!(downloading.exists());
         assert_eq!(dir.siblings().len(), 4);
+    }
+
+    #[test]
+    fn removing_only_a_stale_folder_is_not_an_update() {
+        // What: 古い作業フォルダを消しただけでは、更新後とはみなさない。
+        let dir = Dir::new("stale");
+        let bundle = dir.bundle();
+        fake_app(&bundle, "current");
+        let staging = bundle.with_file_name(".winxmerge-update-1-0");
+        fs::create_dir(&staging).unwrap();
+        let old = std::time::SystemTime::now() - STALE_STAGING * 2;
+        File::open(&staging).unwrap().set_modified(old).unwrap();
+        assert!(!remove_leftovers_of(&bundle, "0.10.0"));
+        assert!(!staging.exists());
     }
 
     #[test]

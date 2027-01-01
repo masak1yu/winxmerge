@@ -144,7 +144,13 @@ fn main() {
     // 5 秒動けば起動できたとみなし、前の更新で退避した版を消す
     #[cfg(unix)]
     slint::Timer::single_shot(std::time::Duration::from_secs(5), || {
-        std::thread::spawn(self_update::remove_leftovers);
+        std::thread::spawn(|| {
+            let _updated = self_update::remove_leftovers();
+            #[cfg(target_os = "macos")]
+            if let Some(bundle) = _updated {
+                finder_extension::restart_after_update(&bundle);
+            }
+        });
     });
 
     window.run().unwrap();
