@@ -2430,18 +2430,19 @@ fn setup_app(
     // Finder extension (macOS): hint bar and Help menu dialog
     #[cfg(target_os = "macos")]
     {
-        let timer = Rc::new(slint::Timer::default());
         // ファイルを指定した起動（git difftool など）では、比較の邪魔になるので出さない
         let show_hint = positional.is_empty() && !settings.borrow().hide_finder_hint;
-        app::start_finder_hint(window, &timer, show_hint);
-        window.on_open_finder_settings(app::open_finder_settings);
+        // コールバックが持ち続ける。手放すと見直しが止まる
+        let watch = app::start_finder_hint(window, show_hint);
+        let settings_watch = watch.clone();
+        window.on_open_finder_settings(move || {
+            app::open_finder_settings();
+            settings_watch.recheck();
+        });
         let window_weak = window.as_weak();
-        // timer はここで持ち続ける。手放すと止まる
         window.on_open_finder_dialog(move || {
-            let _ = &timer;
-            let window = window_weak.unwrap();
-            app::refresh_finder_status(&window);
-            window.set_show_finder_dialog(true);
+            window_weak.unwrap().set_show_finder_dialog(true);
+            watch.recheck();
         });
         let window_weak = window.as_weak();
         let settings = settings.clone();

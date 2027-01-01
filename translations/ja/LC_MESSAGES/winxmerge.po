@@ -1027,6 +1027,12 @@ msgstr "Finder 拡張は有効です"
 msgid "The Finder extension is off"
 msgstr "Finder 拡張は無効です"
 
+msgid "The Finder extension is not registered yet"
+msgstr "Finder 拡張はまだ登録されていません"
+
+msgid "Open WinXMerge from the Applications folder. If it is already there, this can take a minute after installing."
+msgstr "「アプリケーション」フォルダに入れた WinXMerge を開いてください。入れた直後は、登録に1分ほどかかることがあります。"
+
 msgid "Select one or more files in Finder and right-click to compare them. If the items do not appear, reopen Finder."
 msgstr "Finder でファイルを選んで右クリックすると比較できます。項目が出ないときは、Finder を開き直してください。"
 

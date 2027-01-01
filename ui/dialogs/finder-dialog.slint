@@ -41,7 +41,10 @@ export component FinderHint inherits Rectangle {
 }
 
 export component FinderDialog inherits Rectangle {
-    in property <bool> extension-enabled;
+    // Same values as MainWindow.finder-extension
+    in property <int> extension-state;
+    property <bool> enabled: root.extension-state == 1;
+    property <bool> unregistered: root.extension-state == 3;
     callback open-settings();
     callback close();
 
@@ -79,12 +82,16 @@ export component FinderDialog inherits Rectangle {
                     font-weight: 700;
                 }
                 status := Text {
-                    text: root.extension-enabled ? @tr("The Finder extension is on") : @tr("The Finder extension is off");
+                    text: root.unregistered ? @tr("The Finder extension is not registered yet")
+                        : root.enabled ? @tr("The Finder extension is on")
+                        : @tr("The Finder extension is off");
                     font-size: 13px;
                     font-weight: 600;
                 }
                 Text {
-                    text: root.extension-enabled
+                    text: root.unregistered
+                        ? @tr("Open WinXMerge from the Applications folder. If it is already there, this can take a minute after installing.")
+                        : root.enabled
                         ? @tr("Select one or more files in Finder and right-click to compare them. If the items do not appear, reopen Finder.")
                         : @tr("Turn on WinXMerge in the settings window to compare files from Finder's right-click menu.");
                     font-size: 12px;
@@ -93,9 +100,10 @@ export component FinderDialog inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    Button {
+                    // Not registered: it is not listed in the settings window either
+                    if !root.unregistered : Button {
                         text: @tr("Open Settings");
-                        primary: !root.extension-enabled;
+                        primary: !root.enabled;
                         clicked => { root.open-settings(); }
                     }
                     close-button := Button {
