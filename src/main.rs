@@ -15,6 +15,8 @@ mod encoding;
 mod excel;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
+#[cfg(target_os = "macos")]
+mod finder_extension;
 mod highlight;
 #[cfg(not(target_arch = "wasm32"))]
 mod image_compare;
@@ -2422,6 +2424,32 @@ fn setup_app(
         let window_weak = window.as_weak();
         window.on_open_releases_page(move || {
             open_releases_page(&window_weak.unwrap());
+        });
+    }
+
+    // Finder extension (macOS): hint bar and Help menu dialog
+    #[cfg(target_os = "macos")]
+    {
+        let timer = Rc::new(slint::Timer::default());
+        // ファイルを指定した起動（git difftool など）では、比較の邪魔になるので出さない
+        let show_hint = positional.is_empty() && !settings.borrow().hide_finder_hint;
+        app::start_finder_hint(window, &timer, show_hint);
+        window.on_open_finder_settings(app::open_finder_settings);
+        let window_weak = window.as_weak();
+        // timer はここで持ち続ける。手放すと止まる
+        window.on_open_finder_dialog(move || {
+            let _ = &timer;
+            let window = window_weak.unwrap();
+            app::refresh_finder_status(&window);
+            window.set_show_finder_dialog(true);
+        });
+        let window_weak = window.as_weak();
+        let settings = settings.clone();
+        window.on_never_show_finder_hint(move || {
+            window_weak.unwrap().set_show_finder_hint(false);
+            let mut settings = settings.borrow_mut();
+            settings.hide_finder_hint = true;
+            settings.save();
         });
     }
 

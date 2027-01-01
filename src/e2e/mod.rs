@@ -4,6 +4,8 @@
 //! タイマー）を通す。`tests/` に置かないのは、アプリがバイナリで外から呼べないため。
 
 mod edit;
+#[cfg(target_os = "macos")]
+mod finder;
 mod harness;
 mod options;
 mod save;

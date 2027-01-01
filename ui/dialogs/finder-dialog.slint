@@ -1,0 +1,109 @@
+import { Button, Palette } from "std-widgets.slint";
+
+// One-line notice shown while the Finder extension is off (macOS)
+export component FinderHint inherits Rectangle {
+    callback open-settings();
+    callback never-show();
+    callback dismiss();
+
+    height: 36px;
+    background: Palette.accent-background.with-alpha(0.15);
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 8px;
+
+        Text {
+            text: @tr("Turn on the Finder extension to compare from the right-click menu");
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: @tr("Open Settings");
+            primary: true;
+            clicked => { root.open-settings(); }
+        }
+        Button {
+            text: @tr("Don't show again");
+            clicked => { root.never-show(); }
+        }
+        dismiss-button := Button {
+            text: "×";
+            accessible-label: @tr("Close");
+            clicked => { root.dismiss(); }
+        }
+    }
+}
+
+export component FinderDialog inherits Rectangle {
+    in property <bool> extension-enabled;
+    callback open-settings();
+    callback close();
+
+    background: #00000080;
+    init => { keys.focus(); }
+
+    TouchArea { clicked => { root.close(); } }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.close(); }
+            // Not reject: shortcuts such as Ctrl+W would act on the tab behind the dialog
+            accept
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Math.min(520px, parent.width - 48px);
+            height: content.preferred-height;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 8px;
+
+            TouchArea {}
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    text: @tr("Finder Right-Click Menu");
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                status := Text {
+                    text: root.extension-enabled ? @tr("The Finder extension is on") : @tr("The Finder extension is off");
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: root.extension-enabled
+                        ? @tr("Select one or more files in Finder and right-click to compare them. If the items do not appear, reopen Finder.")
+                        : @tr("Turn on WinXMerge in the settings window to compare files from Finder's right-click menu.");
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button {
+                        text: @tr("Open Settings");
+                        primary: !root.extension-enabled;
+                        clicked => { root.open-settings(); }
+                    }
+                    close-button := Button {
+                        text: @tr("Close");
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
+}
