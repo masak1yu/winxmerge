@@ -331,6 +331,8 @@ impl AppState {
 
 mod diff_navigation;
 mod diff_text;
+#[cfg(target_os = "macos")]
+mod finder_hint;
 mod folder;
 mod helpers;
 mod hex;
@@ -349,6 +351,8 @@ mod update_install;
 
 pub use diff_navigation::*;
 pub use diff_text::*;
+#[cfg(target_os = "macos")]
+pub use finder_hint::*;
 pub use folder::*;
 pub use helpers::*;
 // recompare_as is `pub` (main.rs's callback wiring calls it directly); the

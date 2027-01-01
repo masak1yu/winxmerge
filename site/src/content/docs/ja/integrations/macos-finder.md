@@ -12,7 +12,13 @@ WinXMerge には、macOS Finder に右クリック比較アクションを追加
    ./scripts/build-macos-bundle.sh
    ```
 2. `WinXMerge.app` を `/Applications` に移動
-3. **システム設定 → 一般 → ログイン項目と機能拡張** で拡張を有効化
+3. 拡張を有効にする。新しく入れた拡張は、初めは無効になっている。
+   - WinXMerge を開き、上に出る帯の **設定を開く** を押す（v0.60.0 以降）。同じボタンは **Help → Finder の右クリックメニュー...** にもある
+   - または、**システム設定 → 一般 → ログイン項目と機能拡張** を開き、**ファイルプロバイダ** の横の ⓘ を押して WinXMerge をオンにする（macOS 26 の場合。他の版では項目名が違うことがある）
+   - または、ターミナルで次を実行する：
+     ```bash
+     pluginkit -e use -i io.github.masak1yu.winxmerge.FinderSync && killall Finder
+     ```
 
 ## 使い方
 

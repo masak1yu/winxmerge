@@ -12,7 +12,13 @@ WinXMerge includes a **Finder Sync Extension** that adds right-click compare act
    ./scripts/build-macos-bundle.sh
    ```
 2. Move `WinXMerge.app` to `/Applications`
-3. Enable the extension in **System Settings → General → Login Items & Extensions**
+3. Turn on the extension. New extensions are off until you do this.
+   - Open WinXMerge and press **Open Settings** in the bar at the top (v0.60.0 or later). The same button is in **Help → Finder Right-Click Menu...**
+   - Or open **System Settings → General → Login Items & Extensions**, press ⓘ next to **File Providers**, and turn on WinXMerge (macOS 26; the name may differ in other versions)
+   - Or run this in Terminal:
+     ```bash
+     pluginkit -e use -i io.github.masak1yu.winxmerge.FinderSync && killall Finder
+     ```
 
 ## Usage
 

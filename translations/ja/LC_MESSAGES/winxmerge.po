@@ -1004,3 +1004,31 @@ msgstr "ダウンロードして更新"
 
 msgid "Restart and update"
 msgstr "再起動して更新"
+
+# Finder 拡張の案内 (#114)
+msgid "Turn on the Finder extension to compare from the right-click menu"
+msgstr "Finder の右クリックから比較するには、拡張を有効にしてください"
+
+msgid "Open Settings"
+msgstr "設定を開く"
+
+msgid "Don't show again"
+msgstr "今後表示しない"
+
+msgid "Finder Right-Click Menu"
+msgstr "Finder の右クリックメニュー"
+
+msgid "Finder Right-Click Menu..."
+msgstr "Finder の右クリックメニュー..."
+
+msgid "The Finder extension is on"
+msgstr "Finder 拡張は有効です"
+
+msgid "The Finder extension is off"
+msgstr "Finder 拡張は無効です"
+
+msgid "Select one or more files in Finder and right-click to compare them. If the items do not appear, reopen Finder."
+msgstr "Finder でファイルを選んで右クリックすると比較できます。項目が出ないときは、Finder を開き直してください。"
+
+msgid "Turn on WinXMerge in the settings window to compare files from Finder's right-click menu."
+msgstr "設定画面で WinXMerge をオンにすると、Finder の右クリックメニューから比較できます。"

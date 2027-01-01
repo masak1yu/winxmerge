@@ -8,6 +8,7 @@ import { OptionsDialog } from "dialogs/options-dialog.slint";
 import { FileBrowserDialog, FileEntryData } from "dialogs/file-browser.slint";
 import { ShortcutsDialog } from "dialogs/shortcuts-dialog.slint";
 import { UpdateDialog } from "dialogs/update-dialog.slint";
+import { FinderHint, FinderDialog } from "dialogs/finder-dialog.slint";
 import { SaveConfirmDialog } from "dialogs/save-confirm-dialog.slint";
 import { NewTableDialog } from "dialogs/new-table-dialog.slint";
 import { ThemeColors } from "theme.slint";
@@ -491,6 +492,14 @@ export component MainWindow inherits Window {
     in-out property <bool> show-shortcuts-dialog: false;
     callback shortcuts-dialog-close();
 
+    // Finder extension (macOS): 0=not installed, 1=on, 2=off, 3=not registered with macOS yet
+    in property <int> finder-extension: 0;
+    in-out property <bool> show-finder-hint: false;
+    in-out property <bool> show-finder-dialog: false;
+    callback open-finder-settings();
+    callback open-finder-dialog();
+    callback never-show-finder-hint();
+
     // Update dialog (see update-dialog.slint for update-state)
     in-out property <bool> show-update-dialog: false;
     in-out property <int> update-state: 0;
@@ -641,6 +650,11 @@ export component MainWindow inherits Window {
     function close-goto() {
         root.show-goto-dialog = false;
         root.goto-line-input = "";
+        shortcuts.focus();
+    }
+
+    function close-finder-dialog() {
+        root.show-finder-dialog = false;
         shortcuts.focus();
     }
 
@@ -834,6 +848,7 @@ export component MainWindow inherits Window {
             title: @tr("Help");
             MenuItem { title: @tr("Keyboard Shortcuts"); activated => { root.show-shortcuts-dialog = true; } }
             MenuItem { title: @tr("Check for Updates..."); activated => { root.check-updates(); } }
+            if root.finder-extension == 1 || root.finder-extension == 2 : MenuItem { title: @tr("Finder Right-Click Menu..."); activated => { root.open-finder-dialog(); } }
         }
     }
 
@@ -992,6 +1007,12 @@ export component MainWindow inherits Window {
             return reject;
         }
     VerticalLayout {
+        if root.show-finder-hint : FinderHint {
+            open-settings => { root.open-finder-settings(); }
+            never-show => { root.never-show-finder-hint(); shortcuts.focus(); }
+            dismiss => { root.show-finder-hint = false; shortcuts.focus(); }
+        }
+
         // Tab bar (hidden only on initial blank screen with single tab)
         if root.view-mode != 7 || root.tab-list.length > 1 : TabBar {
             tabs: root.tab-list;
@@ -2558,6 +2579,14 @@ export component MainWindow inherits Window {
         height: root.height;
         visible-dialog: root.show-shortcuts-dialog;
         close => { root.shortcuts-dialog-close(); }
+    }
+
+    if root.show-finder-dialog : FinderDialog {
+        width: 100%;
+        height: 100%;
+        extension-enabled: root.finder-extension == 1;
+        open-settings => { root.open-finder-settings(); }
+        close => { root.close-finder-dialog(); }
     }
 
     if root.show-update-dialog : UpdateDialog {
