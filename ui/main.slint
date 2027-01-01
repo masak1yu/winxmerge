@@ -848,7 +848,7 @@ export component MainWindow inherits Window {
             title: @tr("Help");
             MenuItem { title: @tr("Keyboard Shortcuts"); activated => { root.show-shortcuts-dialog = true; } }
             MenuItem { title: @tr("Check for Updates..."); activated => { root.check-updates(); } }
-            if root.finder-extension == 1 || root.finder-extension == 2 : MenuItem { title: @tr("Finder Right-Click Menu..."); activated => { root.open-finder-dialog(); } }
+            if root.finder-extension != 0 : MenuItem { title: @tr("Finder Right-Click Menu..."); activated => { root.open-finder-dialog(); } }
         }
     }
 
@@ -2584,7 +2584,7 @@ export component MainWindow inherits Window {
     if root.show-finder-dialog : FinderDialog {
         width: 100%;
         height: 100%;
-        extension-enabled: root.finder-extension == 1;
+        extension-state: root.finder-extension;
         open-settings => { root.open-finder-settings(); }
         close => { root.close-finder-dialog(); }
     }

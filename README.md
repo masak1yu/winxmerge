@@ -259,7 +259,7 @@ A cross-platform file diff comparison and merge tool inspired by WinMerge, built
 - Select 3 files → "Compare with WinXMerge" (3-way merge)
 - Select 1 file → "Mark for Compare" / "Compare with [marked file]" workflow
 - Works with existing running instance (adds new tab) or launches the app
-- Enabled via System Settings > General > Login Items & Extensions
+- Off until you turn it on: press **Open Settings** in the app (also in Help → Finder Right-Click Menu...), or System Settings > General > Login Items & Extensions > ⓘ next to File Providers (macOS 26)
 
 ### Other
 - WinMerge-style initial file selection dialog (with recent files list)

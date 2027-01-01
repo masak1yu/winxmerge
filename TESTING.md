@@ -310,7 +310,7 @@ Gitからの呼び出し、macOS Finderの右クリック連携、外部コマ�
 - [ ] `git difftool` で3ペア以上のファイルが一度に渡された場合、個別のタブではなく仮想フォルダ比較ビューとして一覧表示され、一覧内のファイルをダブルクリックすると詳細な2-way差分が新しいタブで開く
 - [ ] （macOS/Linux）`--server` オプションでIPCサーバーとして起動した状態で、別プロセスから `winxmerge dirA dirB`（フォルダ×フォルダ）を渡す。新しいタブでフォルダ比較が開くこと（クラッシュしたり無応答のまま終了しないこと）を確認する
 - [ ] IPC経由でファイルペアを渡した比較に対して、送信元プロセスで指定した `/m` や `/ignorews` などのCLIオプションが引き継がれるか確認する。**期待結果: パス以外のオプションはIPC経由では転送されず、受信側インスタンスの既存設定がそのまま使われる**
-- [ ] （macOS）`./scripts/build-macos-bundle.sh` でビルドした `WinXMerge.app` を `/Applications` に配置し、システム設定 → 一般 → ログイン項目と機能拡張 でFinder Sync Extensionを有効化する
+- [ ] （macOS）`./scripts/build-macos-bundle.sh` でビルドした `WinXMerge.app` を `/Applications` に配置して起動し、上部の帯（または Help → Finder の右クリックメニュー...）の「設定を開く」から WinXMerge をオンにする（macOS 26 では システム設定 → 一般 → ログイン項目と機能拡張 →「ファイルプロバイダ」の ⓘ）
 - [ ] （macOS）Finderで2つのファイルを選択して右クリック → Compare with WinXMerge を実行すると2-way比較ビューが開く
 - [ ] （macOS）Finderで3つのファイルを選択して右クリック → Compare with WinXMerge を実行すると3-way比較ビューが開く
 - [ ] （macOS）1つのファイルを右クリック→Mark for Compareした後、別のファイルを右クリック→「Compare with [マークしたファイル名]」を実行すると、その2ファイルの比較が開く

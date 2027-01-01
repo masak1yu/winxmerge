@@ -74,7 +74,12 @@ fn has_extension(exe: &Path) -> bool {
 
 /// macOS の、拡張を管理する画面を開く。
 pub fn open_settings() {
-    if let Some(class) = controller() {
+    // Why not そのまま送る: 無いセレクタを送ると落ちる
+    if let Some(class) = controller()
+        && class
+            .metaclass()
+            .responds_to(objc2::sel!(showExtensionManagementInterface))
+    {
         unsafe {
             let () = msg_send![class, showExtensionManagementInterface];
         }
